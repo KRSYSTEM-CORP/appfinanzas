@@ -11,8 +11,9 @@ describe("manual de soporte del asistente", () => {
       expect(kb).toContain(`$${(p.priceUsdCents / 100).toFixed(2).replace(".", ",")}`);
     }
   });
-  it("aclara que Contabilidad es solo de Pyme y Corporativo", () => {
-    expect(kb).toMatch(/Contabilidad: solo en los planes Pyme y Corporativo/);
+  it("aclara que Contabilidad está incluida en todos los planes", () => {
+    expect(kb).toMatch(/Contabilidad: incluida en todos los planes/);
+    expect(kb).not.toMatch(/Corporativo/);
   });
   it("los días de prueba del manual son los reales del sistema", () => {
     expect(kb).toContain(`${TRIAL_DAYS} días gratis`);

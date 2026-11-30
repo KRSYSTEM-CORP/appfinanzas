@@ -9,7 +9,7 @@ import { loadContext, owner, sessionFor, type Ctx } from "./helpers";
 let ctx: Ctx;
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/session", () => {
-  const s = () => ({ ...sessionFor(ctx), plan: "CORPORATIVO", permissions: null, roleName: null, pinnedBranchId: null, locked: false, hasPin: false, inTrial: false, needsPlanChoice: false, lockMinutes: null });
+  const s = () => ({ ...sessionFor(ctx), plan: "PYME", permissions: null, roleName: null, pinnedBranchId: null, locked: false, hasPin: false, inTrial: false, needsPlanChoice: false, lockMinutes: null });
   return {
     requireManagerOrPermission: async () => s(),
     requireAccountingManagerOrPermission: async () => s(),

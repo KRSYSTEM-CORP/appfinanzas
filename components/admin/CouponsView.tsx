@@ -11,7 +11,7 @@ import { Pill, StatusPill } from "@/components/shared/Pills";
 import { Switch } from "@/components/settings/SettingsUi";
 import { MailComposer } from "@/components/admin/MailComposer";
 import { EmptyCard, SelectControl, formatDate, formatUSD, useAction } from "@/components/admin/platform-ui";
-import { PLANS } from "@/lib/plans";
+import { PLANS, getPlan } from "@/lib/plans";
 import { couponLabel } from "@/lib/coupons";
 import { createCoupon, setCouponActive, type CouponRedemptionRow, type CouponRow, type DirectoryRow } from "@/lib/actions/platform";
 
@@ -47,7 +47,7 @@ export function CouponsView({ coupons, redemptions, rows, nowIso }: { coupons: C
                     {c.expiresAt ? ` · Vigente hasta ${formatDate(c.expiresAt)}` : " · Sin vencimiento"}
                   </small>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {c.plan && <Pill tone="val">Plan {PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan}</Pill>}
+                    {c.plan && <Pill tone="val">Plan {getPlan(c.plan).label}</Pill>}
                     {c.companyName ? <Pill tone="warn">Solo {c.companyName}</Pill> : <Pill>Todas las empresas</Pill>}
                     {expired && <StatusPill tone="bad">Vencido</StatusPill>}
                     {c.maxUses != null && c.usedCount >= c.maxUses && <StatusPill tone="warn">Agotado</StatusPill>}

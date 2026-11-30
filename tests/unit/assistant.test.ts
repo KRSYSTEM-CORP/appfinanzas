@@ -8,8 +8,8 @@ describe("créditos del asistente", () => {
     expect(spendCredits(s, 5)).toEqual({ planUsed: 2, extraUsed: 3 });
   });
   it("no deja gastar sin saldo", () => {
-    expect(spendCredits({ plan: "EMPRENDE", usedThisPeriod: 0, extra: 3 }, 5)).toBeNull();
-    expect(creditsRemaining({ plan: "EMPRENDE", usedThisPeriod: 0, extra: 0 }).total).toBe(0);
+    expect(spendCredits({ plan: "EMPRENDE", usedThisPeriod: 18, extra: 1 }, 5)).toBeNull();
+    expect(creditsRemaining({ plan: "EMPRENDE", usedThisPeriod: 20, extra: 0 }).total).toBe(0);
   });
   it("el periodo de créditos es mensual", () => {
     expect(periodKey(new Date(2026, 10, 9))).toBe("2026-11");

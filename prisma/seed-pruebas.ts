@@ -36,6 +36,7 @@ async function main() {
   const company = await prisma.company.create({
     data: {
       name: "Comercial Pruebas",
+      plan: "PYME",
       loginCode: LOGIN_CODE,
       exchangeRate: RATE,
       exchangeRateUpdatedAt: new Date(),

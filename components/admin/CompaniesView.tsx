@@ -11,7 +11,7 @@ import { RowMenu, type RowMenuItem } from "@/components/shared/RowMenu";
 import { Pill } from "@/components/shared/Pills";
 import { Switch } from "@/components/settings/SettingsUi";
 import { EmptyCard, SelectControl, StateBadge, dayLabel, formatUSD, useAction } from "@/components/admin/platform-ui";
-import { PLANS } from "@/lib/plans";
+import { PLANS, getPlan } from "@/lib/plans";
 import { FEATURES } from "@/lib/features";
 import {
   EMPTY_FILTERS,
@@ -111,7 +111,7 @@ export function CompaniesView({ rows, currentUserId, nowIso, initialQ }: { rows:
                     <small className="block truncate text-xs text-muted-foreground">{c.ownerEmail}</small>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <StateBadge state={state} />
-                      <Pill tone="val">{PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan}</Pill>
+                      <Pill tone="val">{getPlan(c.plan).label}</Pill>
                       <Pill>{c.isExempt ? "Sin cobro" : dayLabel(days)}</Pill>
                     </div>
                   </div>

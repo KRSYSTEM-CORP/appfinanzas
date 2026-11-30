@@ -1,6 +1,9 @@
 // Planes de suscripción de KR POS. Los precios son en USD y se pagan en
 // bolívares a la tasa dólar BCV del día (ver /billing).
-export type PlanId = "EMPRENDE" | "PYME" | "CORPORATIVO";
+// Solo existen dos planes. El enum PlanTier de Prisma conserva CORPORATIVO por
+// compatibilidad con empresas antiguas: toda lectura de Company.plan pasa por
+// normalizePlanId(), que lo trata como PYME.
+export type PlanId = "EMPRENDE" | "PYME";
 
 export type PlanDef = {
   id: PlanId;
@@ -24,43 +27,39 @@ export type PlanDef = {
 export const PLANS: Record<PlanId, PlanDef> = {
   EMPRENDE: {
     id: "EMPRENDE", label: "Emprende", priceUsdCents: 1299, firstMonthUsdCents: 999,
-    maxUsers: 5, maxProducts: 100, maxBranches: 1, aiCredits: 0, accounting: false,
+    maxUsers: 5, maxProducts: 500, maxBranches: 1, aiCredits: 20, accounting: true,
     tagline: "Todo el sistema para empezar",
     features: [
-      "Todos los módulos excepto Contabilidad",
-      "Learning y Asistente IA (1 crédito por consulta)",
+      "Todos los módulos, incluida Contabilidad",
+      "Learning y Asistente IA (20 créditos al mes)",
       "Hasta 5 usuarios (perfiles de trabajadores)",
-      "Hasta 100 productos en el inventario",
+      "Hasta 500 productos en el inventario",
     ],
   },
   PYME: {
     id: "PYME", label: "Pyme", priceUsdCents: 2399,
-    maxUsers: 30, maxProducts: 500, maxBranches: null, aiCredits: 100, accounting: true,
-    tagline: "Más equipo, más inventario y IA",
+    maxUsers: null, maxProducts: null, maxBranches: null, aiCredits: 100, accounting: true,
+    tagline: "Sin límites de equipo ni inventario",
     features: [
       "Todo lo de Emprende",
-      "Módulo de Contabilidad incluido",
-      "100 créditos de Asistente IA incluidos",
-      "Hasta 30 usuarios (perfiles de trabajadores)",
-      "Hasta 500 productos en el inventario",
-    ],
-  },
-  CORPORATIVO: {
-    id: "CORPORATIVO", label: "Corporativo", priceUsdCents: 4499,
-    maxUsers: null, maxProducts: null, maxBranches: null, aiCredits: 200, accounting: true,
-    tagline: "Para equipos grandes y a tu medida",
-    features: [
-      "Todo lo de Pyme",
-      "200 créditos de Asistente IA incluidos",
       "Usuarios ilimitados",
       "Productos ilimitados en el inventario",
-      "Creación de un módulo personalizado adaptado a tu empresa. Una creación por mes",
+      "Sucursales sin límite",
+      "100 créditos de Asistente IA al mes",
     ],
   },
 };
 
+// Único punto que convierte el valor guardado en Company.plan a un plan vigente.
+// CORPORATIVO (plan eliminado, sigue en el enum de Prisma) se trata como PYME.
+// Sin valor o desconocido cae en PYME: es el plan sin recortes, así que nunca se
+// le quita nada a una empresa por un dato faltante.
+export function normalizePlanId(raw: string | null | undefined): PlanId {
+  return raw === "EMPRENDE" ? "EMPRENDE" : "PYME";
+}
+
 export function getPlan(id: string | null | undefined): PlanDef {
-  return PLANS[(id as PlanId) in PLANS ? (id as PlanId) : "CORPORATIVO"];
+  return PLANS[normalizePlanId(id)];
 }
 
 // Lo que se cobra ahora: el primer mes de Emprende vale $9,99 solo si la empresa
@@ -108,7 +107,7 @@ export function planRequestNote(plan: PlanId, extra?: string): string {
 }
 export function parsePlanRequest(note: string | null | undefined): PlanId | null {
   const m = note ? PLAN_NOTE_RE.exec(note) : null;
-  return m ? (m[1] as PlanId) : null;
+  return m ? normalizePlanId(m[1]) : null;
 }
 
 export function branchLimitMessage(plan: PlanDef): string | null {
@@ -122,7 +121,7 @@ export function userLimitMessage(plan: PlanDef): string {
   return `Tu plan ${plan.label} permite hasta ${plan.maxUsers} ${plan.maxUsers === 1 ? "usuario" : "usuarios"}. Sube de plan para agregar más.`;
 }
 
-// «1 usuario», «5 usuarios» o «usuarios ilimitados» (Corporativo).
+// «1 usuario», «5 usuarios» o «usuarios ilimitados» (Pyme).
 export function usersText(plan: Pick<PlanDef, "maxUsers">): string {
   if (plan.maxUsers == null) return "usuarios ilimitados";
   return `${plan.maxUsers} ${plan.maxUsers === 1 ? "usuario" : "usuarios"}`;

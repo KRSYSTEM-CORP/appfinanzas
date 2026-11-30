@@ -1,6 +1,6 @@
 import { DEFAULT_LOCK_MINUTES, type PermissionId } from "@/lib/permissions";
 import { canOperateCash, hasPermission, hasSectionAccess, isManagerSession } from "@/lib/access";
-import { getPlan, type PlanId } from "@/lib/plans";
+import { getPlan, normalizePlanId, type PlanId } from "@/lib/plans";
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
@@ -171,7 +171,7 @@ async function readSession(): Promise<Session | null> {
     roleName: customRole?.name ?? null,
     lockMinutes: customRole?.lockMinutes ?? (customRole ? DEFAULT_LOCK_MINUTES[customRole.name] ?? null : null),
     enabledFeatures: user.enabledFeatures.filter(isKnownFeature),
-    plan: user.plan as PlanId,
+    plan: normalizePlanId(user.plan),
     needsPlanChoice: !user.planChosen && user.role === "GERENTE",
     branchId,
     branchName: branch?.name ?? null,
@@ -244,8 +244,8 @@ export async function requireSectionAccess(section: AppSection | AppSection[]): 
 // company has it enabled gets through, everyone else is bounced to /pos as if
 // the page didn't exist. Deliberately no super-admin bypass — an admin turns
 // a feature on for their own company to try it, same as any customer would.
-// Contabilidad solo existe en Pyme y Corporativo; Emprende vuelve a /billing
-// para ver los planes.
+// Contabilidad viene incluida en todos los planes vigentes; esta guarda queda
+// por si un plan futuro la excluye (entonces vuelve a /billing).
 export async function requireAccountingPlan(): Promise<Session> {
   const session = await requireSession();
   if (!getPlan(session.plan).accounting && !session.isSuperAdmin) redirect("/billing?plan=contabilidad");

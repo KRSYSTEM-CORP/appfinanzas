@@ -9,7 +9,7 @@ import { SheetActions } from "@/components/shared/ConfirmSheet";
 import { Pill } from "@/components/shared/Pills";
 import { MailComposer } from "@/components/admin/MailComposer";
 import { EmptyCard, StateBadge, dayLabel, formatDate, formatUSD, useAction } from "@/components/admin/platform-ui";
-import { PLANS } from "@/lib/plans";
+import { getPlan } from "@/lib/plans";
 import { SEGMENTS, companyState, daysUntilDue, inSegment, whatsappUrl, type Segment } from "@/lib/platform-logic";
 import { updateCompanyCrm } from "@/lib/actions/admin";
 import type { CouponRow, DirectoryRow } from "@/lib/actions/platform";
@@ -81,7 +81,7 @@ export function CrmView({ rows, coupons, nowIso }: { rows: DirectoryRow[]; coupo
                   </small>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <StateBadge state={companyState(c, now)} />
-                    <Pill tone="val">{PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan}</Pill>
+                    <Pill tone="val">{getPlan(c.plan).label}</Pill>
                     {next && <Pill tone={due != null && due <= 0 ? "warn" : "neutral"}>Contactar: {formatDate(next)}</Pill>}
                     {c.crmTags.map((t) => <Pill key={t}>{t}</Pill>)}
                   </div>
@@ -117,7 +117,7 @@ function FichaSheet({ c, now, onClose, onMail }: { c: DirectoryRow; now: Date; o
   const wa = whatsappUrl(c.phone);
   const days = daysUntilDue(c.nextPaymentDueDate, now);
   const info: [string, string][] = [
-    ["Plan", PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan],
+    ["Plan", getPlan(c.plan).label],
     ["Vencimiento", c.isExempt ? "Exenta de pago" : c.nextPaymentDueDate ? `${formatDate(c.nextPaymentDueDate)} · ${dayLabel(days)}` : "Sin fecha"],
     ["Último pago", c.lastPayment ? `${formatUSD(c.lastPayment.amountUsdCents)} · ${formatDate(c.lastPayment.createdAt)}` : "Sin pagos"],
     ["Usuarios", `${c.usersActive} activos de ${c.userCount}`],

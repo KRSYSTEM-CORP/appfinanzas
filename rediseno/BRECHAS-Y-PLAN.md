@@ -12,7 +12,7 @@ Ya coincide con la preview:
 - Colores, sombras, radio y tipografía Hanken Grotesk (`app/globals.css`, `app/layout.tsx`).
 - Menú lateral de 260px con los tres grupos, color por módulo, sede activa, plan y tasa (`components/nav/Sidebar.tsx`).
 - Tarjeta de acceso con carrusel, Google, perfiles y PIN, pantalla de bloqueo, aviso de inactividad.
-- Planes y precios (`lib/plans.ts`): Emprende $12,99 con primer mes a $10, Pyme $23,99, Corporativo $44,99, con sus límites.
+- Planes y precios (`lib/plans.ts`): Emprende $12,99 con primer mes a $10, Pyme $23,99, con sus límites (2026-11-30: Corporativo eliminado, ver `lib/plans.ts`).
 - Paquetes de créditos IA con los mismos precios (`lib/assistant.ts`).
 - Tasa BCV automática diaria a las 7:00 p. m. (`app/api/cron/bcv-rate`).
 - Asistente con modelo de lenguaje real, propuesta → aplicar → deshacer.

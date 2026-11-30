@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLANS, type PlanId } from "@/lib/plans";
+import { getPlan, type PlanId } from "@/lib/plans";
 import { ASSISTANT_LINKS, DATASETS } from "@/lib/assistant-types";
 
 // Cada consulta cuesta créditos (sin tope diario): 1 por una consulta normal y 5 cuando la respuesta
@@ -36,7 +36,7 @@ export type CreditsState = {
 };
 
 export function creditsRemaining(s: CreditsState): { fromPlan: number; extra: number; total: number } {
-  const fromPlan = Math.max(0, PLANS[s.plan].aiCredits - s.usedThisPeriod);
+  const fromPlan = Math.max(0, getPlan(s.plan).aiCredits - s.usedThisPeriod);
   return { fromPlan, extra: s.extra, total: fromPlan + s.extra };
 }
 

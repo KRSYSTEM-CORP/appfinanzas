@@ -1,4 +1,5 @@
 "use server";
+import { normalizePlanId } from "@/lib/plans";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -50,7 +51,7 @@ export async function listTrialCompanies(): Promise<TrialCompanyRow[]> {
       createdAt: c.createdAt.toISOString(),
       trialEndsAt: c.nextPaymentDueDate ? c.nextPaymentDueDate.toISOString() : null,
       freeDaysGranted: c.freeDaysGranted,
-      plan: c.plan,
+      plan: normalizePlanId(c.plan),
     }))
     .sort((a, b) => (a.trialEndsAt ?? "9") .localeCompare(b.trialEndsAt ?? "9"));
 }
