@@ -30,7 +30,7 @@ export default async function BillingPage({
 
       {planParam === "contabilidad" && (
         <div role="status" className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
-          La Contabilidad está incluida en los planes <b>Pyme</b> y <b>Corporativo</b>. Elige uno abajo para subir de plan.
+          La Contabilidad está incluida en todos los planes. Elige uno abajo.
         </div>
       )}
 

@@ -34,12 +34,12 @@ OPERACIÓN
 - Presupuestos: cotizaciones para clientes; se pueden convertir en venta y compartir.
 CONTROL
 - Caja Chica: abrir y cerrar la caja del turno (el cierre incluye contar el efectivo; el Corte Z trae lo cobrado por método y cuenta), «Ingresos por método» (lo cobrado en el turno por punto de venta, pago móvil, etc.), días pendientes por cerrar, ventas del día y su estado. Las Estadísticas solo cuentan los días con caja cerrada.
-- Estadísticas: ventas, costos, gastos y ganancia, distribución de ventas por método de pago, productos más comprados, rotación y punto de equilibrio. Solo en los planes Pyme y Corporativo.
+- Estadísticas: ventas, costos, gastos y ganancia, distribución de ventas por método de pago, productos más comprados, rotación y punto de equilibrio. Incluido en todos los planes.
 - Marketing: clientes, su historial, notas, próximo contacto y cumpleaños.
-- Administración: Balance, cuentas bancarias, compras y proveedores, cuentas por cobrar (ventas a crédito y abonos), libro de impuestos y nómina. Cuentas bancarias: pago móvil, transferencia, Zelle, Binance, PayPal y puntos de venta (terminal de un banco). Saldo = inicial + cobrado en la cuenta + fondos agregados − compras, nómina y gastos; si no alcanza, avisa «Fondos insuficientes» con el botón «Agregar fondos». Al cobrar en el POS o abonar se elige la cuenta que recibió el pago (también sin internet). Se ve «Por caja» o «Por fecha» (CSV) y «Ir al banco» abre su sitio en otra ventana. Compras, gastos y nómina piden la cuenta de origen; en nómina el gerente decide monto, fecha y cuenta, puede pagar por partes o adelantar. Contabilidad: solo en los planes Pyme y Corporativo.
+- Administración: Balance, cuentas bancarias, compras y proveedores, cuentas por cobrar (ventas a crédito y abonos), libro de impuestos y nómina. Cuentas bancarias: pago móvil, transferencia, Zelle, Binance, PayPal y puntos de venta (terminal de un banco). Saldo = inicial + cobrado en la cuenta + fondos agregados − compras, nómina y gastos; si no alcanza, avisa «Fondos insuficientes» con el botón «Agregar fondos». Al cobrar en el POS o abonar se elige la cuenta que recibió el pago (también sin internet). Se ve «Por caja» o «Por fecha» (CSV) y «Ir al banco» abre su sitio en otra ventana. Compras, gastos y nómina piden la cuenta de origen; en nómina el gerente decide monto, fecha y cuenta, puede pagar por partes o adelantar. Contabilidad: incluida en todos los planes.
 - Documentos: facturas, notas de entrega y comprobantes generados.
 RED Y PLATAFORMA
-- Sucursales: resumen de cada sede; para entrar a una se pide la clave de administrador. El plan Emprende incluye una sola sucursal; Pyme y Corporativo permiten varias.
+- Sucursales: resumen de cada sede; para entrar a una se pide la clave de administrador. El plan Emprende incluye una sola sucursal; Pyme permite varias, sin límite.
 - Asistente IA: responde con los datos reales del negocio (tablas, gráficos, fotos de productos), genera PDF de reportes con vista previa y puede proponer registrar un gasto, ajustar precios de una categoría o registrar una venta; cada cambio se confirma antes de aplicarse y se puede deshacer 24 horas.
 - Learning: videos cortos de cómo usar el sistema (solo los sube el equipo de KR System).
 - Ajustes: Mi plan, moneda y tasa, apariencia, impresión, datos fiscales, IVA, datos para cobrar, sucursales y cambio de clave. Los perfiles y su PIN se administran desde la búsqueda («Perfiles y PIN»).`;
@@ -51,7 +51,7 @@ const ACCESS = `ACCESO
 
 const PROBLEMS = `PROBLEMAS FRECUENTES
 - «No puedo agregar más productos / usuarios / sucursales»: se llegó al tope del plan (Emprende: 1 sucursal). Solución: subir de plan, o desactivar usuarios que ya no trabajan (eso libera cupo).
-- «No veo Contabilidad»: está solo en Pyme y Corporativo.
+- «No veo Contabilidad»: viene incluida en Emprende y Pyme; si no aparece, revisa los permisos del usuario.
 - «Los precios en bolívares no cuadran»: revisar en Ajustes que la tasa esté al día.
 - «El asistente dice que no tengo créditos»: cada consulta usa 1 crédito (5 si es un documento o consulta grande); se recargan en Mi Plan o se reinician los del plan cada mes.
 - «No me alcanzan los créditos»: comprar un paquete en Mi Plan, o esperar al mes siguiente (los del plan se reinician cada mes).

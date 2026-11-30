@@ -11,7 +11,7 @@ import { SheetActions } from "@/components/shared/ConfirmSheet";
 import { Pill } from "@/components/shared/Pills";
 import { EmptyCard, formatDate, formatUSD, useAction } from "@/components/admin/platform-ui";
 import { PAYMENT_METHOD_LABELS } from "@/lib/format";
-import { PLANS, parsePlanRequest } from "@/lib/plans";
+import { PLANS, getPlan, parsePlanRequest } from "@/lib/plans";
 import { whatsappUrl } from "@/lib/platform-logic";
 import { approvePaymentReport, approveUser, denyUser, rejectPaymentReport, resolveCreditRequest } from "@/lib/actions/admin";
 import type { PaymentMethod } from "@prisma/client";
@@ -62,7 +62,7 @@ export function ApprovalsView({ companies, reports, credits }: { companies: Pend
           <EmptyCard>No hay registros pendientes. Las empresas nuevas entran activas con su período de prueba.</EmptyCard>
         ) : (
           companies.map((c) => (
-            <Row key={c.id} title={c.name} sub={`${c.ownerEmail} · ${formatDate(c.createdAt)} · Plan ${PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan}`}>
+            <Row key={c.id} title={c.name} sub={`${c.ownerEmail} · ${formatDate(c.createdAt)} · Plan ${getPlan(c.plan).label}`}>
               <Button disabled={pending} onClick={() => run(() => approveUser(c.ownerId, {}), "Empresa aprobada")}>Aprobar</Button>
               <Button variant="outline" disabled={pending} onClick={() => run(() => denyUser(c.ownerId), "Empresa rechazada")}>Rechazar</Button>
             </Row>

@@ -8,7 +8,7 @@ import { SectionCard } from "@/components/shared/SectionCard";
 import { Pill } from "@/components/shared/Pills";
 import { CompanySheet } from "@/components/admin/CompaniesView";
 import { EmptyCard, StateBadge, dayLabel, formatDate, formatUSD, useAction } from "@/components/admin/platform-ui";
-import { PLANS } from "@/lib/plans";
+import { getPlan } from "@/lib/plans";
 import { companyState, daysUntilDue, fillTemplate, EMAIL_TEMPLATES, whatsappUrl, EXPIRING_DAYS } from "@/lib/platform-logic";
 import { sendDueReminder, type DirectoryRow } from "@/lib/actions/platform";
 
@@ -46,7 +46,7 @@ export function CollectionsView({ rows, nowIso }: { rows: DirectoryRow[]; nowIso
                 <div className="min-w-0">
                   <b className="block truncate">{c.name}</b>
                   <small className="text-xs text-muted-foreground">
-                    {c.ownerEmail} · Plan {PLANS[c.plan as keyof typeof PLANS]?.label ?? c.plan}
+                    {c.ownerEmail} · Plan {getPlan(c.plan).label}
                     {c.lastPayment ? ` · Último pago ${formatUSD(c.lastPayment.amountUsdCents)} (${formatDate(c.lastPayment.createdAt)})` : " · Sin pagos registrados"}
                   </small>
                 </div>

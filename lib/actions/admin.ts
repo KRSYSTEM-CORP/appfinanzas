@@ -1,6 +1,6 @@
 "use server";
 
-import { PLANS, parsePlanRequest, type PlanId } from "@/lib/plans";
+import { PLANS, normalizePlanId, parsePlanRequest, type PlanId } from "@/lib/plans";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { withSuperAdmin } from "@/lib/tenant-db";
@@ -100,7 +100,7 @@ export async function approveUser(userId: string, billing: unknown): Promise<Act
     await tx.company.update({
       where: { id: user.companyId },
       data: {
-        monthlyFeeUsdCents: parsed.data.monthlyFee ?? PLANS[(company?.plan ?? "CORPORATIVO") as PlanId].priceUsdCents,
+        monthlyFeeUsdCents: parsed.data.monthlyFee ?? PLANS[normalizePlanId(company?.plan)].priceUsdCents,
         nextPaymentDueDate: parsed.data.nextPaymentDueDate ?? trialEnd,
       },
     });

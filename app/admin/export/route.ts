@@ -5,7 +5,7 @@ import { getCompanyDirectory, listAuditLog, listCouponRedemptions } from "@/lib/
 import { AUDIT_ACTIONS } from "@/lib/platform-audit";
 import { companyState, STATE_LABELS, toCsv } from "@/lib/platform-logic";
 import { PAYMENT_METHOD_LABELS } from "@/lib/format";
-import { PLANS } from "@/lib/plans";
+import { getPlan } from "@/lib/plans";
 
 // Exportaciones a CSV (abre directo en Excel) de la Plataforma: empresas, pagos de suscripción,
 // canjes de cupones y auditoría. Solo superadmin: se valida la sesión aquí y en cada lectura.
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
         r.name,
         r.ownerEmail,
         r.phone,
-        PLANS[r.plan as keyof typeof PLANS]?.label ?? r.plan,
+        getPlan(r.plan).label,
         STATE_LABELS[companyState(r, now)],
         day(r.nextPaymentDueDate),
         r.monthlyFeeUsdCents != null ? money(r.monthlyFeeUsdCents) : "",

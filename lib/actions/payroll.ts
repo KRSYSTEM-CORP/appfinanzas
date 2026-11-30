@@ -91,7 +91,7 @@ async function salesTotalForPeriod(
 }
 
 async function requirePayrollManager() {
-  // Contabilidad (Pyme y Corporativo) y solo gerente.
+  // Contabilidad (incluida en todos los planes) y solo gerente.
   const session = await requireAdminAccess();
   if (session.role !== "GERENTE" && !session.isSuperAdmin) throw new Error("Solo el gerente puede gestionar la nómina");
   return session;

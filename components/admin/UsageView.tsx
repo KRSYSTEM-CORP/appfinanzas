@@ -6,11 +6,11 @@ import { SectionCard } from "@/components/shared/SectionCard";
 import { Meter, Pill } from "@/components/shared/Pills";
 import { CompanySheet } from "@/components/admin/CompaniesView";
 import { EmptyCard, formatDate } from "@/components/admin/platform-ui";
-import { PLANS, type PlanId } from "@/lib/plans";
+import { PLANS, getPlan, type PlanId } from "@/lib/plans";
 import { fillTemplate, usageLine, whatsappUrl, type UsageLine } from "@/lib/platform-logic";
 import type { DirectoryRow } from "@/lib/actions/platform";
 
-const NEXT_PLAN: Record<PlanId, PlanId | null> = { EMPRENDE: "PYME", PYME: "CORPORATIVO", CORPORATIVO: null };
+const NEXT_PLAN: Record<PlanId, PlanId | null> = { EMPRENDE: "PYME", PYME: null };
 
 function Line({ label, u, unit }: { label: string; u: UsageLine; unit?: string }) {
   const tone = u.over ? "bad" : u.near ? "warn" : "brand";
@@ -36,7 +36,7 @@ export function UsageView({ rows, nowIso }: { rows: DirectoryRow[]; nowIso: stri
       rows
         .filter((c) => c.ownerStatus !== "PENDING")
         .map((c) => {
-          const def = PLANS[c.plan as PlanId] ?? PLANS.CORPORATIVO;
+          const def = getPlan(c.plan);
           const users = usageLine(c.usersActive, def.maxUsers);
           const products = usageLine(c.productCount, def.maxProducts);
           const credits = usageLine(c.aiCreditsUsed, def.aiCredits + c.aiCreditsExtra > 0 ? def.aiCredits + c.aiCreditsExtra : null);

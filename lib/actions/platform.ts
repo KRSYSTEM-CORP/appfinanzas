@@ -1,4 +1,5 @@
 "use server";
+import { normalizePlanId } from "@/lib/plans";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -94,7 +95,7 @@ export async function getCompanyDirectory(): Promise<DirectoryRow[]> {
       return {
         id: c.id,
         name: c.name,
-        plan: c.plan,
+        plan: normalizePlanId(c.plan),
         isExempt: c.isExempt,
         nextPaymentDueDate: c.nextPaymentDueDate,
         ownerStatus: owner.status,
@@ -245,7 +246,7 @@ export async function listCoupons(): Promise<CouponRow[]> {
     discountType: r.discountType,
     percentOff: r.percentOff,
     amountOffUsd: r.amountOffUsd,
-    plan: r.plan,
+    plan: r.plan ? normalizePlanId(r.plan) : null,
     companyId: r.companyId,
     companyName: r.company?.name ?? null,
     expiresAt: r.expiresAt,
@@ -261,7 +262,7 @@ const CouponSchema = z
     code: z.string().transform(normalizeCouponCode).refine(isValidCouponCode, "El código lleva de 3 a 24 letras, números, - o _"),
     discountType: z.enum(["PERCENT", "AMOUNT"]),
     value: z.coerce.number().positive("El descuento debe ser mayor a 0"),
-    plan: z.enum(["EMPRENDE", "PYME", "CORPORATIVO"]).nullable().optional(),
+    plan: z.enum(["EMPRENDE", "PYME"]).nullable().optional(),
     companyId: z.string().nullable().optional(),
     expiresAt: z.string().nullable().optional(),
     maxUses: z.coerce.number().int().min(1, "Los usos máximos deben ser al menos 1").max(100_000).nullable().optional(),

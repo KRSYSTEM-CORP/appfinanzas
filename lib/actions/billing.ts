@@ -1,6 +1,6 @@
 "use server";
 
-import { PLANS, amountDueUsdCents as amountDueUsdCentsFor, type PlanId } from "@/lib/plans";
+import { PLANS, normalizePlanId, amountDueUsdCents as amountDueUsdCentsFor, type PlanId } from "@/lib/plans";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -126,7 +126,7 @@ export async function getBillingInfo(): Promise<BillingInfo> {
   const isExempt = company?.isExempt ?? false;
   const nextPaymentDueDate = company?.nextPaymentDueDate ?? null;
 
-  const plan = (company?.plan ?? "CORPORATIVO") as PlanId;
+  const plan = normalizePlanId(company?.plan);
   const hasApproved =
     (await withTenant(companyId, (tx) =>
       tx.paymentReport.count({ where: { companyId, status: "APPROVED" } })

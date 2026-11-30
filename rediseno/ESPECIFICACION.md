@@ -204,14 +204,16 @@ Usado por: venta, nota de entrega, recibo de abono, presupuesto, Corte Z, cierre
 
 ## 4. Planes, límites y créditos
 
-| | Emprende | Pyme (Más elegido) | Corporativo |
-|---|---|---|---|
-| Precio mensual | $12,99 (**primer mes $10**, único descuento del sistema) | $23,99 | $44,99 |
-| Usuarios | 3 (dueño o gerente + 2 vendedores) | 5 | 10 |
-| Productos | 200 | 500 | Ilimitados |
-| Créditos IA incluidos | 0 (consultar es gratis) | 100 | 200 |
-| Contabilidad | **No** (bloqueada con candado "Desde el plan Pyme") | Sí | Sí |
-| Extra | — | — | Un módulo personalizado por mes |
+> **Actualizado 2026-11-30:** solo existen dos planes (el Corporativo se eliminó). Las previews HTML de `rediseno/referencia*/` y `docs/design/` aún muestran tres planes; la fuente de verdad es `lib/plans.ts`.
+
+| | Emprende | Pyme (Más elegido) |
+|---|---|---|
+| Precio mensual | $12,99 (**primer mes $9,99**, único descuento del sistema) | $23,99 |
+| Sucursales | 1 | Sin límite |
+| Usuarios | 5 | Ilimitados |
+| Productos | 500 | Ilimitados |
+| Créditos IA incluidos | 20 al mes | 100 al mes |
+| Contabilidad | Incluida | Incluida |
 
 - Prueba: **15 días gratis**, sin tarjeta. Aviso 5 días antes de vencer.
 - Recargas de créditos IA (pago único, no vencen), con etiqueta de ahorro: 50 → $5 · 100 → $9 "Ahorra 10 %" · 250 → $20 "Ahorra 20 %" y "Más popular" · 500 → $35 "Ahorra 30 %" · 1.000 → $60 "Mejor valor · −40 %".
@@ -221,7 +223,7 @@ Usado por: venta, nota de entrega, recibo de abono, presupuesto, Corte Z, cierre
 
 ### Descuentos de suscripción (decisión del dueño, sin excepciones)
 - **El único descuento que existe es: plan Emprende, primer mes a $10.** Desde el segundo mes, $12,99.
-- Pyme y Corporativo no tienen descuento en ningún mes.
+- Pyme no tiene descuento en ningún mes.
 - **Eliminar de la interfaz y del código todo lo demás que la preview muestra como descuento de suscripción:**
   - el texto "primera mensualidad con 50 % de descuento" y la tarjeta "Tu bienvenida tiene beneficios";
   - la línea "Descuento de bienvenida" del resumen de pago (se sustituye por "Primer mes · plan Emprende" solo cuando aplica);

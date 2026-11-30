@@ -1,6 +1,6 @@
 // Lógica pura del panel de Plataforma (superadministrador): estados de empresa, filtros,
 // KPIs, segmentos/destinatarios, plantillas de correo y enlaces de WhatsApp.
-import { PLANS, type PlanId } from "@/lib/plans";
+import { PLANS, getPlan, type PlanId } from "@/lib/plans";
 
 export type OwnerStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
 export type CompanyState = "pending" | "suspended" | "overdue" | "expiring" | "active" | "exempt";
@@ -214,7 +214,7 @@ export function daysText(days: number | null): string {
 export function fillTemplate(text: string, c: PlatformCompany, now: Date, extra: Record<string, string> = {}): string {
   const vars: Record<string, string> = {
     empresa: c.name,
-    plan: PLANS[c.plan as PlanId]?.label ?? c.plan,
+    plan: getPlan(c.plan).label,
     vencimiento: formatLongDate(c.nextPaymentDueDate),
     dias: daysText(daysUntilDue(c.nextPaymentDueDate, now)),
     ...extra,

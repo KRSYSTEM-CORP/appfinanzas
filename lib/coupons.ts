@@ -1,3 +1,4 @@
+import { normalizePlanId } from "@/lib/plans";
 // Cupones de suscripción de la plataforma (lógica pura). El precio base lo definen los
 // planes (lib/plans.ts); el cupón solo descuenta. El servidor siempre recalcula.
 //
@@ -51,7 +52,7 @@ export function validateCoupon(
   if (coupon.companyId && coupon.companyId !== ctx.companyId) return { ok: false, error: "Ese cupón no es para tu empresa." };
   if (ctx.alreadyRedeemedByCompany) return { ok: false, error: "Tu empresa ya usó ese cupón." };
   if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) return { ok: false, error: "Ese cupón ya se usó el máximo de veces." };
-  if (coupon.plan && coupon.plan !== ctx.plan) return { ok: false, error: "Ese cupón aplica a otro plan." };
+  if (coupon.plan && normalizePlanId(coupon.plan) !== normalizePlanId(ctx.plan)) return { ok: false, error: "Ese cupón aplica a otro plan." };
   return { ok: true };
 }
 
