@@ -11,6 +11,8 @@ import { printHtmlDocument } from "@/lib/print-html";
 import { downloadWorkbook } from "@/lib/spreadsheet";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { listPendingSales } from "@/lib/offline/sync";
+import { getCatalogSnapshot } from "@/lib/offline/db";
+import { readLastBranch } from "@/lib/offline/use-catalog-sync";
 import {
   exportPaymentsBackup,
   exportSalesHistory,
@@ -34,6 +36,8 @@ function printTest(p: (typeof PRINTERS)[number]) {
 export function DataPanel({ initialEmails, currentPaperSize, canManage }: { initialEmails: string[]; currentPaperSize: PrintPaperSize; canManage: boolean }) {
   const online = useOnlineStatus();
   const [pending, setPending] = useState<number | null>(null);
+  const [catalogState, setCatalogState] = useState<"checking" | "ready" | "missing">("checking");
+  const [catalogCount, setCatalogCount] = useState(0);
   const [emails, setEmails] = useState(initialEmails.join("\n"));
   const [busy, start] = useTransition();
 
@@ -42,6 +46,18 @@ export function DataPanel({ initialEmails, currentPaperSize, canManage }: { init
     listPendingSales()
       .then((l) => alive && setPending(l.length))
       .catch(() => alive && setPending(null));
+    const branch = readLastBranch();
+    if (branch) {
+      getCatalogSnapshot(branch.branchId)
+        .then((snapshot) => {
+          if (!alive) return;
+          setCatalogCount(snapshot?.products.length ?? 0);
+          setCatalogState(snapshot ? "ready" : "missing");
+        })
+        .catch(() => alive && setCatalogState("missing"));
+    } else {
+      Promise.resolve().then(() => alive && setCatalogState("missing"));
+    }
     return () => {
       alive = false;
     };
@@ -125,13 +141,20 @@ export function DataPanel({ initialEmails, currentPaperSize, canManage }: { init
         )}
       </div>
 
-      <SCard title="Modo sin internet" description="Las ventas se guardan en este equipo durante un corte y se sincronizan al volver la conexión">
+      <SCard title="Modo sin internet" description="El POS conserva el catálogo y encola ventas en este equipo; se sincronizan cuando regresa internet.">
         <ListRow
           title={online ? "Conectado a internet" : "Sin conexión"}
           sub={pending === null ? undefined : pending === 0 ? "No hay ventas pendientes por sincronizar." : `${pending} ${pending === 1 ? "venta pendiente" : "ventas pendientes"} por sincronizar.`}
         >
           <span className={`size-3 rounded-full ${online ? "bg-[var(--ok-solid)]" : "bg-[var(--warn-solid)]"}`} aria-hidden />
         </ListRow>
+        <ListRow
+          title={catalogState === "checking" ? "Revisando catálogo local…" : catalogState === "ready" ? "Catálogo listo en este equipo" : "Catálogo offline no preparado"}
+          sub={catalogState === "ready" ? `${catalogCount} productos guardados. Inventario administrativo y reportes requieren internet.` : catalogState === "missing" ? "Abre el POS con internet para guardar el catálogo de esta sucursal." : "Comprobando almacenamiento local del navegador."}
+        >
+          <span className={`size-3 rounded-full ${catalogState === "ready" ? "bg-[var(--ok-solid)]" : catalogState === "checking" ? "bg-muted-foreground" : "bg-[var(--warn-solid)]"}`} aria-hidden />
+        </ListRow>
+        <p className="text-xs text-muted-foreground">El catálogo offline refleja la última descarga. Otros módulos de administración necesitan conexión.</p>
       </SCard>
     </div>
   );

@@ -183,8 +183,12 @@ export async function setPendingSaleError(localId: string, error: string): Promi
 // Best-effort, fire-and-forget like the rest of this file — a failed write
 // just means the offline shell falls back to "no catalog saved yet" next
 // time, not a user-facing error while online.
-export async function putCatalogSnapshot(snapshot: CatalogSnapshot): Promise<void> {
-  await withDb((db) => db.put(CATALOG_STORE_NAME, snapshot), undefined);
+export async function putCatalogSnapshot(snapshot: CatalogSnapshot): Promise<boolean> {
+  return withDb(async (db) => {
+    await db.put(CATALOG_STORE_NAME, snapshot);
+    const saved = await db.get(CATALOG_STORE_NAME, snapshot.branchId);
+    return saved?.savedAt === snapshot.savedAt && saved.products.length === snapshot.products.length;
+  }, false);
 }
 
 export async function getCatalogSnapshot(branchId: string): Promise<CatalogSnapshot | undefined> {

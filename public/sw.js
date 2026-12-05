@@ -8,13 +8,9 @@
 // copy). Instead, while online, it caches the separate, always-generic
 // "/pos/offline" shell (see app/pos/offline/page.tsx) — a page with no
 // server data of its own, which reads everything it needs from IndexedDB
-// (see lib/offline/db.ts). When a navigation to "/", "/pos" or "/pos/offline"
-// itself fails because there's no network, this worker REDIRECTS the browser
-// to "/pos/offline" (never serves that cached content directly under a
-// different URL — that would desync the address bar from what Next's own
-// client-side router thinks is loaded). The redirected request is then a
-// normal navigation to "/pos/offline", which this same fetch handler serves
-// from cache.
+// (see lib/offline/db.ts). When a navigation fails because there's no network,
+// this worker redirects to "/pos/offline" (never serves cached content under
+// a different URL, which would desync the address bar from Next's router).
 //
 // CACHE_VERSION is bumped by hand on any deploy that changes this file or
 // anything /pos/offline depends on (mirrors DB_VERSION's manual-bump
@@ -22,8 +18,8 @@
 // changed and runs a fresh install/activate cycle, which re-warms the cache
 // and (in activate, below) deletes the previous version's bucket. Everything
 // outside this shell (Inventario, Reportes, Compras, Contabilidad, ...) is
-// intentionally left uncached — those need a live connection either way, so
-// caching their shell would only risk serving something stale/broken.
+// intentionally left uncached; if opened offline, the navigation falls back
+// to the POS offline shell, which remains the only screen that works offline.
 //
 // EMERGENCY KILL SWITCH: if a bad version of this file ever ships, bump
 // CACHE_VERSION to the literal string "disabled" and deploy — activate()
@@ -31,14 +27,12 @@
 // itself, so every open tab falls back to the old plain network-passthrough
 // behavior on its next load without anyone needing to clear site data by
 // hand.
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const CACHE_NAME = `kr-pos-shell-${CACHE_VERSION}`;
 const OFFLINE_SHELL_PATH = "/pos/offline";
-// Any failed navigation to one of these paths is redirected to the offline
-// shell — deliberately NOT a catch-all for every route, so a failed
-// navigation to e.g. /inventory or /reports still shows the browser's own
-// offline page instead of silently landing on a POS screen that has nothing
-// to do with what was asked for.
+// Main app entry points that redirect to the offline shell. Other application
+// routes also fall back there in the navigation handler, so reopening the app
+// on /home or /inventory never leaves a blank browser view.
 // Logos de bancos y métodos de pago (Zelle, Binance, PayPal...) y marca: son
 // estáticos y pequeños; se precargan para que el cobro y el comprobante los
 // muestren sin internet.
@@ -51,13 +45,12 @@ const OFFLINE_FALLBACK_PATHS = new Set(["/", "/pos", OFFLINE_SHELL_PATH]);
 
 // Una red "colgada" (señal débil del teléfono) nunca responde ni falla: sin
 // límite, la navegación queda pegada en blanco. Tras este tiempo se trata como
-// sin conexión (fallback al shell offline en rutas del POS, error del navegador
-// en las demás, desde donde el usuario puede reintentar).
-const NAVIGATION_TIMEOUT_MS = 25000;
-function fetchWithTimeout(request, ms) {
+// sin conexión y se muestra el shell de venta offline.
+const NAVIGATION_TIMEOUT_MS = 8000;
+function fetchWithTimeout(request, ms, init = {}) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  return fetch(request, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+  return fetch(request, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(t));
 }
 
 // Tope de fotos de producto guardadas: sin límite el caché crece con cada foto
@@ -126,17 +119,9 @@ async function cachePut(cache, request, response) {
 async function warmShellCache() {
   try {
     const cache = await caches.open(CACHE_NAME);
-    // Logos primero y sin depender del shell: fallos aislados se ignoran.
-    await Promise.all(
-      STATIC_LOGOS.map(async (u) => {
-        try {
-          if (await cache.match(u)) return;
-          const r = await fetch(u);
-          if (r.ok) await cachePut(cache, u, r);
-        } catch {}
-      })
-    );
-    const res = await fetch(OFFLINE_SHELL_PATH, { credentials: "same-origin" });
+    // Prioriza el shell: no dejes que logos opcionales retrasen la pantalla
+    // que permite vender sin conexión. Toda solicitud tiene límite de tiempo.
+    const res = await fetchWithTimeout(OFFLINE_SHELL_PATH, 8000, { credentials: "same-origin" });
     if (!res.ok) return;
     // Without a session the proxy redirects /pos/offline to /login and fetch()
     // follows it, so "ok" here would be the LOGIN page; caching that as the
@@ -144,21 +129,35 @@ async function warmShellCache() {
     // Skip it; the page asks again (message "warm-shell") once signed in.
     if (res.redirected || new URL(res.url).pathname !== OFFLINE_SHELL_PATH) return;
     const html = await res.clone().text();
-    await cachePut(cache, OFFLINE_SHELL_PATH, res);
     const assetUrls = new Set();
     const re = /["'](\/_next\/static\/[^"']+\.(?:js|css))["']/g;
     let match;
     while ((match = re.exec(html))) assetUrls.add(match[1]);
-    await Promise.all(
+    const assetResults = await Promise.all(
       Array.from(assetUrls).map(async (url) => {
         try {
-          const assetRes = await fetch(url, { credentials: "same-origin" });
-          if (assetRes.ok) await cachePut(cache, url, assetRes);
+          const assetRes = await fetchWithTimeout(url, 8000, { credentials: "same-origin" });
+          if (!assetRes.ok) return false;
+          await cachePut(cache, url, assetRes);
+          return true;
         } catch {
-          // One missing chunk shouldn't abort warming the rest.
+          return false;
         }
       })
     );
+    // Guarda el HTML solo si sus recursos están listos. Así no se sirve un
+    // documento que dependa de chunks que todavía no llegaron al dispositivo.
+    if (assetResults.every(Boolean)) await cachePut(cache, OFFLINE_SHELL_PATH, res);
+
+    // Los logos son complementarios. Se preparan después y con timeout corto;
+    // nunca bloquean que el trabajador instale el shell offline.
+    void Promise.all(STATIC_LOGOS.map(async (u) => {
+      try {
+        if (await cache.match(u)) return;
+        const r = await fetchWithTimeout(u, 2500);
+        if (r.ok) await cachePut(cache, u, r);
+      } catch {}
+    }));
   } catch (err) {
     // No connectivity yet, or the fetch failed for some other reason — the
     // next successful online load (see lib/offline/use-catalog-sync.ts,
@@ -231,25 +230,30 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS).catch(async () => {
-        if (!OFFLINE_FALLBACK_PATHS.has(url.pathname)) {
-          // Not a path this worker knows how to help with while offline —
-          // let the browser show its own default offline page rather than
-          // pretending Inventario/Reportes/etc. work without a connection.
-          throw new Error("offline, no fallback for this path");
+      (async () => {
+        const offlineFallback = async () => {
+          if (url.pathname === OFFLINE_SHELL_PATH) {
+            const cached = await caches.match(OFFLINE_SHELL_PATH);
+            if (cached) return cached;
+          } else if (OFFLINE_FALLBACK_PATHS.has(url.pathname)) {
+            return Response.redirect(OFFLINE_SHELL_PATH, 302);
+          } else {
+            // Conserva la decisión de producto: inventario, reportes y otras
+            // pantallas administrativas no quedan simuladas como POS offline.
+            throw new Error("offline, no fallback for this path");
+          }
+          return new Response(
+            '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KR POS sin conexión</title><body style="margin:0;background:#101820;color:#fff;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:30rem;padding:2rem;text-align:center"><h1>KR POS está sin conexión</h1><p>Conéctate una vez a internet para preparar el modo offline y vuelve a abrir la aplicación.</p></main></body></html>',
+            { headers: { "Content-Type": "text/html; charset=utf-8" } }
+          );
+        };
+        if (self.navigator && self.navigator.onLine === false) return offlineFallback();
+        try {
+          return await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
+        } catch {
+          return offlineFallback();
         }
-        if (url.pathname === OFFLINE_SHELL_PATH) {
-          const cached = await caches.match(OFFLINE_SHELL_PATH);
-          if (cached) return cached;
-          throw new Error("offline shell not cached yet");
-        }
-        // Redirect rather than serve the cached shell's bytes directly under
-        // this URL — the browser then re-navigates to /pos/offline, whose
-        // own request is what the branch above actually serves from cache,
-        // so the address bar and Next's client router always agree on what
-        // page is loaded.
-        return Response.redirect(OFFLINE_SHELL_PATH, 302);
-      })
+      })()
     );
     return;
   }
