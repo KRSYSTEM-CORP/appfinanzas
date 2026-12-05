@@ -238,9 +238,9 @@ self.addEventListener("fetch", (event) => {
           } else if (OFFLINE_FALLBACK_PATHS.has(url.pathname)) {
             return Response.redirect(OFFLINE_SHELL_PATH, 302);
           } else {
-            // Rutas administrativas necesitan internet. Al reabrir la app sin
-            // red, lleva al usuario al POS offline en vez de dejar la vista vacía.
-            return Response.redirect(OFFLINE_SHELL_PATH, 302);
+            // Conserva la decisión de producto: inventario, reportes y otras
+            // pantallas administrativas no quedan simuladas como POS offline.
+            throw new Error("offline, no fallback for this path");
           }
           return new Response(
             '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KR POS sin conexión</title><body style="margin:0;background:#101820;color:#fff;font:16px system-ui;display:grid;min-height:100vh;place-items:center"><main style="max-width:30rem;padding:2rem;text-align:center"><h1>KR POS está sin conexión</h1><p>Conéctate una vez a internet para preparar el modo offline y vuelve a abrir la aplicación.</p></main></body></html>',
