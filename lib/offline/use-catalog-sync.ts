@@ -103,31 +103,27 @@ export function useCatalogSync(params: {
       paymentAccounts: params.paymentAccounts,
       ...(params.shiftOpen != null ? { shiftOpen: params.shiftOpen } : {}),
     };
-    writeLastBranch({ branchId, branchName, companyName });
-    // El volcado a IndexedDB clona todo el catálogo: se hace cuando el navegador está libre,
-    // no durante la hidratación (en teléfonos de gama baja era una tarea larga al abrir el POS).
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    // Persist the snapshot immediately: a user can close the app or lose
+    // connectivity before an idle callback runs, leaving no usable offline POS.
     // Si nada cambió desde el último volcado (misma firma, hace menos de 6 h) no se vuelve a
     // clonar el catálogo completo: con miles de productos esa copia era una tarea larga en cada recarga.
     const sigKey = `kr-pos-catalog-sig:${branchId}`;
     const sig = catalogSignature(snapshot);
-    const save = () => {
+    const save = async () => {
       try {
         const prev = JSON.parse(localStorage.getItem(sigKey) ?? "null") as { sig: string; at: number } | null;
         if (prev && prev.sig === sig && Date.now() - prev.at < 6 * 3600_000) return;
       } catch {}
-      return putCatalogSnapshot(snapshot).then(() => {
-        try {
-          localStorage.setItem(sigKey, JSON.stringify({ sig, at: Date.now() }));
-        } catch {}
-      });
+      const persisted = await putCatalogSnapshot(snapshot);
+      if (!persisted) throw new Error("IndexedDB no confirmó el catálogo guardado");
+      try {
+        const saved = JSON.parse(localStorage.getItem(sigKey) ?? "null") as { sig: string; at: number } | null;
+        if (saved?.sig === sig && Date.now() - saved.at < 6 * 3600_000) return;
+      } catch {}
+      localStorage.setItem(sigKey, JSON.stringify({ sig, at: Date.now() }));
+      writeLastBranch({ branchId, branchName, companyName });
     };
-    if (w.requestIdleCallback) {
-      const h = w.requestIdleCallback(save, { timeout: 4000 });
-      return () => w.cancelIdleCallback?.(h);
-    }
-    const t = setTimeout(save, 1500);
-    return () => clearTimeout(t);
+    void save().catch((error) => console.error("[offline-catalog] snapshot save failed:", error));
     // Only the values that actually identify "the data changed" are worth
     // depending on — params.rate/categories/etc. all change in lockstep with
     // `products` (same server render), so re-listing every field here would
