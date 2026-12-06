@@ -20,7 +20,8 @@ import { useSourceAccountsReload } from "@/components/purchases/AccountSelect";
 import { lineToSource, type OutflowLine } from "@/lib/cash-outflow";
 import { listPaymentAccounts } from "@/lib/actions/payment-accounts";
 import { accountChoiceMessage } from "@/lib/payment-method-accounts";
-import { ACCOUNT_KIND_LABELS } from "@/lib/payment-accounts";
+import { ACCOUNT_KIND_LABELS, ACCOUNT_NUMBER_LABELS } from "@/lib/payment-accounts";
+import { whatsappLink } from "@/lib/marketing";
 import {
   PaymentSplitBuilder,
   defaultPaymentSplitRows,
@@ -41,6 +42,7 @@ export function SaleActions({
   referenceCurrency,
   canManage,
   hasInvoice,
+  whatsappReminder,
 }: {
   saleId: string;
   voided: boolean;
@@ -58,6 +60,21 @@ export function SaleActions({
   canManage: boolean;
   // A sale with a factura is cancelled with a nota de crédito, not "Anular".
   hasInvoice: boolean;
+  whatsappReminder?: {
+    customerName: string;
+    customerPhone: string | null;
+    companyName: string;
+    saleDate: Date | string;
+    controlNumber: number | null;
+    paymentAccounts: {
+      kind: string;
+      bankName: string | null;
+      holder: string | null;
+      accountNumber: string;
+      docId: string | null;
+      note: string | null;
+    }[];
+  };
 }) {
   const [isPending, startTransition] = useTransition();
   const [payOpen, setPayOpen] = useState(false);
@@ -176,10 +193,38 @@ export function SaleActions({
   }
 
   const isPartiallyPaid = remainingCents < totalCents;
+  const reminderMessage = whatsappReminder ? (() => {
+    const date = new Intl.DateTimeFormat("es-VE", { dateStyle: "long", timeZone: "America/Caracas" }).format(new Date(whatsappReminder.saleDate));
+    const accounts = whatsappReminder.paymentAccounts.map((account) => {
+      const kind = ACCOUNT_KIND_LABELS[account.kind as keyof typeof ACCOUNT_KIND_LABELS] ?? account.kind;
+      const label = [kind, account.bankName].filter(Boolean).join(" · ");
+      const details = [
+        `${ACCOUNT_NUMBER_LABELS[account.kind as keyof typeof ACCOUNT_NUMBER_LABELS] ?? "Dato de pago"}: ${account.accountNumber}`,
+        account.holder ? `Titular: ${account.holder}` : null,
+        account.docId ? `C.I./RIF: ${account.docId}` : null,
+        account.note,
+      ].filter(Boolean).join(" | ");
+      return `• ${label}: ${details}`;
+    });
+    const balance = exchangeRateEnabled && currentRate != null
+      ? formatLocalCurrency(eurCentsToLocal(remainingCents, currentRate), currencyCode)
+      : formatCurrencyCents(referenceCurrency, remainingCents);
+    return [
+      `Hola ${whatsappReminder.customerName || ""} 👋, te escribimos de parte de ${whatsappReminder.companyName} para recordarte que tienes una deuda pendiente de ${balance}.`,
+      `La venta a crédito fue el ${date}${whatsappReminder.controlNumber != null ? `, Nota de entrega Nº ${whatsappReminder.controlNumber}` : ""}.`,
+      accounts.length ? `Puedes realizar el pago usando estos datos:\n${accounts.join("\n")}` : "Puedes contactarnos para compartirte los datos de pago.",
+      "¡Gracias!",
+    ].join("\n\n");
+  })() : null;
 
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-2">
-      <div className="flex justify-center">
+      <div className="flex flex-wrap justify-center gap-2">
+      {whatsappReminder?.customerPhone && whatsappReminder.customerPhone !== "0000-0000000" && remainingCents > 0 && reminderMessage && (
+        <Button size="sm" variant="outline" nativeButton={false} render={<a href={whatsappLink(whatsappReminder.customerPhone, reminderMessage)} target="_blank" rel="noopener noreferrer" />}>
+          Recordar por WhatsApp
+        </Button>
+      )}
       {!voided && paymentStatus === "CREDIT" && (
         <Dialog
           open={payOpen}

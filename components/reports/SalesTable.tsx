@@ -9,6 +9,14 @@ import type { PrintPaperSize, ReferenceCurrency } from "@prisma/client";
 const DEFAULT_EMPTY_LABEL = "Aún no hay ventas registradas.";
 
 type Sale = Awaited<ReturnType<typeof listRecentSales>>[number];
+type ReminderPaymentAccount = {
+  kind: string;
+  bankName: string | null;
+  holder: string | null;
+  accountNumber: string;
+  docId: string | null;
+  note: string | null;
+};
 
 // Shared by Reportes (every sale) and Contabilidad → Ventas por vendedor (one
 // seller's sales) so both stay visually identical — same columns, same
@@ -27,6 +35,7 @@ export function SalesTable({
   canManage,
   showSellerColumn = true,
   emptyLabel = DEFAULT_EMPTY_LABEL,
+  reminderPaymentAccounts,
 }: {
   sales: Sale[];
   company: DeliveryNoteCompany;
@@ -39,6 +48,7 @@ export function SalesTable({
   canManage: boolean;
   showSellerColumn?: boolean;
   emptyLabel?: string;
+  reminderPaymentAccounts?: ReminderPaymentAccount[];
 }) {
   // Outstanding balance for a CREDIT sale — equal to totalCents until any
   // abono has been registered against it (see registerPayment).
@@ -61,6 +71,7 @@ export function SalesTable({
       exchangeRateEnabled={exchangeRateEnabled}
       referenceCurrency={referenceCurrency}
       printPaperSize={printPaperSize}
+      reminderPaymentAccounts={reminderPaymentAccounts}
       canManage={canManage}
       showSellerColumn={showSellerColumn}
       empty={
