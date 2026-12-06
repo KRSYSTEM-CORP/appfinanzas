@@ -7,6 +7,7 @@ import { SectionCard } from "@/components/shared/SectionCard";
 import { SalesTable } from "@/components/reports/SalesTable";
 import { getCurrency } from "@/lib/currencies";
 import { getBranding, getExchangeRateInfo, getFiscalData } from "@/lib/actions/settings";
+import { listPaymentAccounts } from "@/lib/actions/payment-accounts";
 import { listReceivableSales } from "@/lib/actions/sales";
 import { money } from "@/lib/money-display";
 import { requireAdminAccess } from "@/lib/session";
@@ -21,11 +22,12 @@ const BUCKET: Record<Bucket, string> = { a: "0-30 días", b: "31-60 días", c: "
 // y «Registrar abono» sobre cada venta a crédito.
 export default async function ReceivablesPage() {
   const session = await requireAdminAccess();
-  const [creditSales, { rate, localCurrencyCode, exchangeRateEnabled, referenceCurrency, printPaperSize }, { logoDataUrl }, fiscalData] = await Promise.all([
+  const [creditSales, { rate, localCurrencyCode, exchangeRateEnabled, referenceCurrency, printPaperSize }, { logoDataUrl }, fiscalData, paymentAccounts] = await Promise.all([
     listReceivableSales(500, selectionToWindows(wholeYearSelection())),
     getExchangeRateInfo(),
     getBranding(),
     getFiscalData(),
+    listPaymentAccounts(),
   ]);
   const open = creditSales.filter((s) => !s.voided).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const remainingOf = (s: (typeof open)[number]) => s.totalCents - s.payments.reduce((n, p) => n + p.amountEurCents, 0);
@@ -120,6 +122,14 @@ export default async function ReceivablesPage() {
           exchangeRateEnabled={exchangeRateEnabled}
           referenceCurrency={referenceCurrency}
           printPaperSize={printPaperSize}
+          reminderPaymentAccounts={paymentAccounts.filter((account) => account.active && account.kind !== "PUNTO_DE_VENTA").map((account) => ({
+            kind: account.kind,
+            bankName: account.bankName,
+            holder: account.holder,
+            accountNumber: account.accountNumber,
+            docId: account.docId,
+            note: account.note,
+          }))}
           canManage={session.role === "GERENTE" || session.isSuperAdmin}
           emptyLabel="No hay ventas a crédito pendientes de cobro."
         />

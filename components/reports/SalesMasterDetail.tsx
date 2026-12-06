@@ -20,6 +20,14 @@ import type { PlainSale } from "@/lib/sales-plain";
 // and Contabilidad → Ventas por vendedor through SalesTable. Phones keep the
 // card layout rendered by SalesTable.
 const CHANNEL_LABELS: Record<string, string> = { MOSTRADOR: "Mostrador", DELIVERY: "Delivery", PICKUP: "Pick-up", ONLINE: "Online" };
+type ReminderPaymentAccount = {
+  kind: string;
+  bankName: string | null;
+  holder: string | null;
+  accountNumber: string;
+  docId: string | null;
+  note: string | null;
+};
 
 // Nº · hora · canal · método, como las columnas de la tabla de la preview.
 function saleMeta(s: { controlNumber: number | null; createdAt: Date | string; channel?: string | null; payments: { paymentMethod: keyof typeof PAYMENT_METHOD_LABELS }[] }): string {
@@ -41,6 +49,7 @@ export function SalesMasterDetail({
   canManage,
   showSellerColumn,
   empty,
+  reminderPaymentAccounts,
 }: {
   sales: PlainSale[];
   remainingCentsBySaleId: Record<string, number>;
@@ -54,6 +63,7 @@ export function SalesMasterDetail({
   canManage: boolean;
   showSellerColumn: boolean;
   empty: ReactNode;
+  reminderPaymentAccounts?: ReminderPaymentAccount[];
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const openSale = openId ? sales.find((x) => x.id === openId) ?? null : null;
@@ -151,7 +161,7 @@ export function SalesMasterDetail({
                 </dd>
               </div>
             </dl>
-            {s.paymentStatus === "CREDIT" && !s.voided && s.customerPhone && s.customerPhone !== "0000-0000000" && (
+            {!reminderPaymentAccounts && s.paymentStatus === "CREDIT" && !s.voided && s.customerPhone && s.customerPhone !== "0000-0000000" && (
               <a
                 href={whatsappLink(
                   s.customerPhone,
@@ -190,6 +200,14 @@ export function SalesMasterDetail({
                 referenceCurrency={referenceCurrency}
                 canManage={canManage}
                 hasInvoice={s.invoiceNumber != null}
+                whatsappReminder={reminderPaymentAccounts ? {
+                  customerName: [s.customerFirstName, s.customerLastName].filter(Boolean).join(" ").trim() || "cliente",
+                  customerPhone: s.customerPhone,
+                  companyName: company.name,
+                  saleDate: s.createdAt,
+                  controlNumber: s.controlNumber,
+                  paymentAccounts: reminderPaymentAccounts,
+                } : undefined}
               />
             </div>
           </>
