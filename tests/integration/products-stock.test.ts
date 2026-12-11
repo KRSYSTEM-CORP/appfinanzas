@@ -23,7 +23,7 @@ let startStock = 0;
 
 // Lo mismo que envía el formulario de edición.
 function editForm(
-  p: { name: string; sku: string | null; category: string | null; priceCents: number; lowStockThreshold: unknown; stock: unknown },
+  p: { name: string; sku: string | null; category: string | null; priceCents: number; lowStockThreshold: unknown; stock: unknown; unit: string; unitLabel: string | null },
   add: string
 ) {
   const f = new FormData();
@@ -33,6 +33,8 @@ function editForm(
   f.set("price", String(p.priceCents / 100));
   f.set("trackStock", "true");
   f.set("lowStockThreshold", String(p.lowStockThreshold));
+  f.set("unit", p.unit);
+  f.set("unitLabel", p.unitLabel ?? "");
   f.set("stock", String(p.stock)); // valor viejo: el servidor no debe usarlo
   f.set("stockAdd", add);
   return f;
@@ -40,6 +42,13 @@ function editForm(
 
 beforeAll(async () => {
   ctx = await loadContext();
+  // This test checks whole-unit validation; the shared fixture may select a
+  // decimal-measured product when that product has the highest stock.
+  const product = await owner.product.findFirstOrThrow({
+    where: { companyId: ctx.companyId, branchId: ctx.branchId, trackStock: true, isActive: true, unit: "unidad", stock: { gte: 20 }, priceTiersEnabled: false },
+    orderBy: { stock: "desc" },
+  });
+  ctx.productId = product.id;
   startStock = Number((await owner.product.findUniqueOrThrow({ where: { id: ctx.productId } })).stock);
 });
 
