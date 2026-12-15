@@ -4,11 +4,13 @@ import { formatDate } from "@/lib/format";
 import { formatCurrencyCents } from "@/lib/currencies";
 import { dataUrlImageFormat, loadImageSize, renderCompanyHeader, renderDocumentTitleBlock, type DeliveryNoteCompany } from "@/lib/delivery-note";
 import type { ReferenceCurrency } from "@prisma/client";
+import { getPriceListTiers, PRICE_LIST_TIERS, priceListTierLabel } from "@/lib/price-list-tiers";
+import { PRICE_TIER_LABELS, type PriceTier, type TieredProduct } from "@/lib/pricing";
 
-export type PriceListProduct = {
+export type PriceListProduct = TieredProduct & {
+  id: string;
   name: string;
   category: string | null;
-  priceCents: number;
   // Ruta de la foto del producto (productImageUrl) o null si no tiene.
   imageUrl?: string | null;
 };
@@ -19,6 +21,7 @@ export async function buildPriceListPDF(
   products: PriceListProduct[],
   company: DeliveryNoteCompany,
   referenceCurrency: ReferenceCurrency,
+  selected: PriceTier[],
   format: "letter" | "a4" = "letter"
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: "pt", format });
@@ -42,38 +45,42 @@ export async function buildPriceListPDF(
   doc.line(margin, y, pageWidth - margin, y);
   y += 20;
 
-  const rows = products.map((p) => [
-    p.category ? `${p.name} (${p.category})` : p.name,
-    formatCurrencyCents(referenceCurrency, p.priceCents),
-  ]);
+  const columns = PRICE_LIST_TIERS.filter((tier) => selected.includes(tier));
+  const rows = products.map((p) => {
+    const tiers = getPriceListTiers(p, columns);
+    return [
+      p.category ? `${p.name} (${p.category})` : p.name,
+      ...columns.map((tier) => {
+        const price = tiers.find((entry) => entry.tier === tier);
+        if (!price) return "—";
+        const amount = formatCurrencyCents(referenceCurrency, price.priceCents);
+        return price.minQuantity == null ? amount : `${amount}\nDesde ${price.minQuantity}`;
+      }),
+    ];
+  });
 
+  const bcvLabel = referenceCurrency === "USD" ? "Dólar BCV" : "Euro BCV";
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin },
-    head: [["Producto", `Precio (${referenceCurrency})`]],
+    margin: { left: margin, right: margin, bottom: 60 },
+    head: [["Producto", ...columns.map((tier) => `${PRICE_TIER_LABELS[tier]} (${referenceCurrency})`)]],
     body: rows,
     theme: "grid",
     headStyles: { fillColor: [30, 41, 59] },
     styles: { fontSize: 9, cellPadding: 6 },
-    columnStyles: {
-      1: { halign: "right", cellWidth: 100 },
+    columnStyles: Object.fromEntries(columns.map((_, index) => [index + 1, { halign: "right" }])),
+    didDrawPage: () => {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(110);
+      const footerLines = doc.splitTextToSize(
+        `Lista de precios sujeta a cambio según la tasa diaria del BCV. Precios cotizados en ${bcvLabel}.`,
+        pageWidth - margin * 2
+      ) as string[];
+      doc.text(footerLines, pageWidth / 2, doc.internal.pageSize.getHeight() - 32, { align: "center" });
+      doc.setTextColor(0, 0, 0);
     },
   });
-
-  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 24;
-
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const footerY = Math.max(y, pageHeight - 60);
-  const bcvLabel = referenceCurrency === "USD" ? "Dólar BCV" : "Euro BCV";
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(110);
-  const footerLines = doc.splitTextToSize(
-    `Lista de precios sujeta a cambio según la tasa diaria del BCV. Precios cotizados en ${bcvLabel}.`,
-    pageWidth - margin * 2
-  ) as string[];
-  doc.text(footerLines, pageWidth / 2, footerY, { align: "center" });
-  doc.setTextColor(0, 0, 0);
 
   return doc;
 }
@@ -137,6 +144,7 @@ export async function buildCatalogPDF(
   products: CatalogProduct[],
   company: DeliveryNoteCompany,
   referenceCurrency: ReferenceCurrency,
+  selected: PriceTier[],
   format: "letter" | "a4" = "letter"
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: "pt", format });
@@ -209,7 +217,9 @@ export async function buildCatalogPDF(
       doc.setFillColor(255, 255, 255);
       doc.roundedRect(x, top, cardW, cardH, 8, 8, "FD");
 
-      const boxSize = Math.min(cardW - 16, cardH - 64);
+      const tiers = getPriceListTiers(p, selected);
+      const priceArea = 34 + tiers.length * 13;
+      const boxSize = Math.min(cardW - 16, cardH - priceArea - 28);
       const bx = x + (cardW - boxSize) / 2;
       const by = top + 8;
       if (p.imageDataUrl) {
@@ -227,9 +237,15 @@ export async function buildCatalogPDF(
       doc.setTextColor(30, 41, 59);
       const lines = (doc.splitTextToSize(p.name, cardW - 16) as string[]).slice(0, 2);
       doc.text(lines, x + cardW / 2, by + boxSize + 14, { align: "center" });
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.text(formatCurrencyCents(referenceCurrency, p.priceCents), x + cardW / 2, top + cardH - 10, { align: "center" });
+      doc.setFontSize(8);
+      tiers.forEach((tier, index) => {
+        doc.setFont("helvetica", index === 0 ? "bold" : "normal");
+        const label = `${priceListTierLabel(tier)}: ${formatCurrencyCents(referenceCurrency, tier.priceCents)}`;
+        const width = doc.getTextWidth(label);
+        doc.setFontSize(width > cardW - 12 ? Math.max(6, 8 * (cardW - 12) / width) : 8);
+        doc.text(label, x + cardW / 2, top + cardH - 10 - (tiers.length - 1 - index) * 13, { align: "center" });
+        doc.setFontSize(8);
+      });
     });
 
     doc.setFont("helvetica", "normal");

@@ -35,7 +35,11 @@ export default async function InventoryPage() {
   ]);
   const priceListProducts = products
     .filter((p) => p.isActive)
-    .map((p) => ({ name: p.name, category: p.category, priceCents: p.priceCents, imageUrl: productImageUrl(p) }));
+    .map((p) => ({
+      id: p.id, name: p.name, category: p.category, priceCents: p.priceCents, imageUrl: productImageUrl(p),
+      priceTiersEnabled: p.priceTiersEnabled, wholesalePriceCents: p.wholesalePriceCents,
+      wholesaleMinQty: p.wholesaleMinQty, bulkPriceCents: p.bulkPriceCents, bulkMinQty: p.bulkMinQty,
+    }));
   const priceListCompany = { name: session.companyName, logoDataUrl, ...fiscalData };
   const canManage = session.role === "GERENTE" || session.isSuperAdmin;
   const lastAdjustment = canManage ? await getLastPriceAdjustment() : null;
@@ -110,13 +114,6 @@ export default async function InventoryPage() {
                 triggerChildren={<MoreHorizontalIcon />}
                 contentClassName="md:w-56"
               >
-                <PriceListButton
-                  products={priceListProducts}
-                  company={priceListCompany}
-                  referenceCurrency={referenceCurrency}
-                  className="w-full justify-start"
-                  flat
-                />
                 <Button
                   nativeButton={false}
                   variant="ghost"
@@ -144,6 +141,11 @@ export default async function InventoryPage() {
             />
           )}
         </div>
+        {canManage && (
+          <div className="md:hidden">
+            <PriceListButton products={priceListProducts} company={priceListCompany} referenceCurrency={referenceCurrency} className="w-full" />
+          </div>
+        )}
       </div>
 
       {exchangeRateEnabled && rate == null && (
