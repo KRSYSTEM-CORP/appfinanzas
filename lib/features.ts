@@ -27,7 +27,7 @@ export const FEATURES: FeatureDef[] = [
   {
     id: "invex",
     label: "Invex",
-    description: "Consulta de productos y existencias de la sucursal activa.",
+    description: "Control de almacén, recepción y salidas por escaneo e historial de órdenes de compra.",
     href: "https://invex.krsystem-corp.com",
     permission: "invex",
   },

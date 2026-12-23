@@ -25,14 +25,24 @@ export type RoleRow = {
   users: number;
 };
 
-// Crea los roles por defecto de la empresa la primera vez que se piden.
+// Crea los roles iniciales y añade Almacenista a empresas que ya tengan roles.
 async function ensureDefaultRoles(tx: Parameters<Parameters<typeof withTenant>[1]>[0], companyId: string) {
   const count = await tx.companyRole.count({ where: { companyId } });
-  if (count > 0) return;
-  await tx.companyRole.createMany({
-    data: DEFAULT_ROLES.map((r) => ({ companyId, name: r.name, baseRole: r.baseRole, permissions: r.permissions, isSystem: true })),
-    skipDuplicates: true,
-  });
+  if (count === 0) {
+    await tx.companyRole.createMany({
+      data: DEFAULT_ROLES.map((r) => ({ companyId, name: r.name, baseRole: r.baseRole, permissions: r.permissions, isSystem: true })),
+      skipDuplicates: true,
+    });
+    return;
+  }
+
+  const warehouseRole = DEFAULT_ROLES.find((role) => role.name === "Almacenista");
+  if (warehouseRole) {
+    await tx.companyRole.createMany({
+      data: [{ companyId, name: warehouseRole.name, baseRole: warehouseRole.baseRole, permissions: warehouseRole.permissions, isSystem: true }],
+      skipDuplicates: true,
+    });
+  }
 }
 
 export async function listRoles(): Promise<RoleRow[]> {
