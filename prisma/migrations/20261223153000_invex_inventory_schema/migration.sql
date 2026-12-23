@@ -156,8 +156,11 @@ CREATE TABLE "InvexPurchaseOrderAttachment" (
   "uploadedById" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "InvexPurchaseOrderAttachment_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "InvexPurchaseOrderAttachment_contentType_check" CHECK ("contentType" IN ('image/jpeg', 'image/png', 'image/webp')),
-  CONSTRAINT "InvexPurchaseOrderAttachment_sizeBytes_check" CHECK ("sizeBytes" BETWEEN 1 AND 8388608),
+  CONSTRAINT "InvexPurchaseOrderAttachment_contentType_check" CHECK ("contentType" IN ('image/jpeg', 'image/webp', 'application/pdf')),
+  CONSTRAINT "InvexPurchaseOrderAttachment_sizeBytes_check" CHECK (
+    ("contentType" = 'application/pdf' AND "sizeBytes" BETWEEN 1 AND 16777216) OR
+    ("contentType" IN ('image/jpeg', 'image/webp') AND "sizeBytes" BETWEEN 1 AND 8388608)
+  ),
   CONSTRAINT "InvexPurchaseOrderAttachment_objectKey_check" CHECK (
     "objectKey" LIKE 'companies/' || "companyId" || '/branches/' || "branchId" || '/purchase-orders/' || "purchaseOrderId" || '/%'
   ),

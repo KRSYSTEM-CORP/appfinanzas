@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { ArrowUpRight, ClipboardList, Plus } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { PurchaseOrderForm } from "@/components/purchase-order-form";
+import { requireInvexAdmin } from "@/lib/guards";
+import { withTenant } from "@/lib/tenant";
+
+export const dynamic = "force-dynamic";
+const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
+const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
+
+export default async function PurchaseOrdersPage() {
+  const session = await requireInvexAdmin();
+  if (!session.branchId) return <AppShell session={session} active="/ordenes"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
+  const branchId = session.branchId;
+  const data = await withTenant(session.companyId, async (tx) => {
+    const [products, orders] = await Promise.all([
+      tx.product.findMany({
+        where: { companyId: session.companyId, branchId, isActive: true, trackStock: true },
+        orderBy: { name: "asc" },
+        take: 500,
+        select: { id: true, name: true, sku: true, unit: true },
+      }),
+      tx.invexPurchaseOrder.findMany({
+        where: { companyId: session.companyId, branchId },
+        orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
+        take: 100,
+        select: { id: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, createdAt: true },
+      }),
+    ]);
+    const items = orders.length ? await tx.invexPurchaseOrderItem.findMany({
+      where: { companyId: session.companyId, branchId, purchaseOrderId: { in: orders.map((order) => order.id) } },
+      select: { purchaseOrderId: true, quantityOrdered: true },
+    }) : [];
+    return { products, orders: orders.map((order) => ({ ...order, itemCount: items.filter((item) => item.purchaseOrderId === order.id).length, totalUnits: items.filter((item) => item.purchaseOrderId === order.id).reduce((sum, item) => sum + Number(item.quantityOrdered), 0) })) };
+  });
+
+  return (
+    <AppShell session={session} active="/ordenes">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-medium text-ink-muted">Historial de compras</p><h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Órdenes de compra</h1><p className="mt-1.5 text-sm text-ink-muted">Registra qué se compró y cuándo. El almacén cambia al confirmar la entrada.</p></div><a href="#nueva-orden" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold hover:bg-surface-soft"><Plus className="size-4" />Nueva orden</a></div>
+
+      <section id="nueva-orden" className="mt-6 scroll-mt-32 rounded-[22px] border border-line bg-surface p-4 sm:p-5"><div className="mb-4 flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><Plus className="size-4" /></span><div><h2 className="text-sm font-semibold">Registrar compra</h2><p className="mt-0.5 text-[10px] text-ink-muted">Solo para historial y preparación de recepción.</p></div></div><PurchaseOrderForm products={data.products} /></section>
+
+      <section className="mt-7 overflow-hidden rounded-[22px] border border-line bg-surface"><div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Órdenes recientes</h2><p className="mt-1 text-[11px] text-ink-muted">{data.orders.length} órdenes en esta vista</p></div><ClipboardList className="size-4 text-ink-muted" /></div>
+        {data.orders.length === 0 ? <div className="px-5 py-12 text-center"><p className="text-sm font-semibold">Aún no hay órdenes de compra</p><p className="mt-1 text-xs text-ink-muted">Registra una compra para crear su historial y preparar la entrada al almacén.</p></div> : <div className="divide-y divide-line">{data.orders.map((order) => <article key={order.id} className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5"><div className="min-w-0"><p className="text-xs font-semibold">{order.orderNumber}<span className="mx-2 font-normal text-ink-muted">·</span>{date(order.orderDate)}</p><p className="mt-1 truncate text-[11px] text-ink-muted">{order.supplierName}{order.invoiceReference ? ` · Factura ${order.invoiceReference}` : ""}</p><p className="mt-1 text-[10px] text-ink-muted">{order.itemCount} líneas · {quantity(order.totalUnits)} unidades</p></div><Link href={`/ordenes/${order.id}`} aria-label={`Ver orden ${order.orderNumber}`} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line text-ink-muted hover:bg-surface-soft hover:text-brand"><ArrowUpRight className="size-4" /></Link></article>)}</div>}
+      </section>
+    </AppShell>
+  );
+}
