@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getPrisma } from "@/lib/db";
 import { clearSessionCookie, computePinKey, getSession, hashPassword, pinProblem, setSessionCookie, signBranchTicket, verifyBranchTicket, verifyPassword } from "@/lib/auth";
 import { withTenant } from "@/lib/tenant";
@@ -41,6 +42,15 @@ export async function login(formData: FormData): Promise<LoginResult> {
   const email = typeof emailValue === "string" ? emailValue.trim().toLowerCase() : "";
   const password = typeof passwordValue === "string" ? passwordValue : "";
   if (!email || !email.includes("@") || !password) return { success: false, error: INVALID_LOGIN };
+
+  const requestHeaders = await headers();
+  const clientAddress = requestHeaders.get("x-real-ip")?.trim()
+    || requestHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+    || "unknown";
+  const clientLimit = await consumeAttempt("invex-login-ip", clientAddress.slice(0, 128), 120);
+  if (!clientLimit.allowed) {
+    return { success: false, error: `Demasiados intentos. Espera ${clientLimit.retryAfterMinutes} minutos e intenta de nuevo.` };
+  }
 
   const limit = await consumeAttempt("invex-login", email, LOGIN_LIMIT);
   if (!limit.allowed) {
@@ -199,6 +209,7 @@ export async function createFirstManagerPin(profileId: string, pin: string, conf
   const session = await getSession();
   if (!session || !session.isLocked) return { success: false, error: "La sesión de selección de perfil terminó." };
   if (!session.featureEnabled) return { success: false, error: "Invex ya no está habilitado para esta empresa." };
+  if (session.userId !== profileId) return { success: false, error: "Solo puedes crear el PIN del perfil asociado a la cuenta que inició sesión." };
   if (pin !== confirmation) return { success: false, error: "Los dos PIN no coinciden." };
   const issue = pinProblem(pin);
   if (issue) return { success: false, error: issue };
@@ -213,6 +224,12 @@ export async function createFirstManagerPin(profileId: string, pin: string, conf
         select: { id: true, role: true, roleId: true, isSuperAdmin: true, branchId: true, pinHash: true },
       });
       if (!target || target.role !== "GERENTE" || target.pinHash) return { error: "Este perfil no puede crear su PIN aquí." };
+      const role = target.roleId
+        ? await tx.companyRole.findFirst({ where: { id: target.roleId, companyId: session.companyId }, select: { permissions: true } })
+        : null;
+      const allowed = target.isSuperAdmin || (!target.roleId && target.role === "GERENTE") || (role?.permissions.includes("invex") ?? false);
+      if (!allowed) return { error: "Tu perfil no tiene autorización para Invex. Solicita el permiso al administrador de KR POS." };
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-first-manager-pin:${session.companyId}`}))`;
       const managerPins = await tx.user.count({ where: { companyId: session.companyId, role: "GERENTE", pinHash: { not: null } } });
       if (managerPins > 0) return { error: "Ya existe un PIN de gerente. Pídele a un gerente que asigne el tuyo desde KR POS." };
       await tx.user.update({

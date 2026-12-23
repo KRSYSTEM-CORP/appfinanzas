@@ -35,6 +35,9 @@ invex.krsystem-corp.com {
 	encode zstd gzip
 
 	reverse_proxy invex:3000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
 		# Caddy fija la IP real del cliente para los registros de acceso.
 		header_up X-Real-IP {remote_host}
 		# Corrige URLs internas que Next pueda usar en encabezados Location.

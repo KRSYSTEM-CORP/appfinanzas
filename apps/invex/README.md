@@ -20,7 +20,7 @@ Las confirmaciones guardan el perfil que las realizó en el historial de movimie
 - `DIRECT_URL`: opcional; solo se usa por Prisma CLI para generar el cliente si está configurada. Invex no ejecuta migraciones.
 - `PORT`: opcional; el contenedor usa `3000` y `npm run dev` usa `3011`.
 - `PG_POOL_MAX`, `PG_CONNECT_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`: opcionales para ajustar el pool y los tiempos de PostgreSQL.
-- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`: credenciales de servidor para adjuntos de facturas. Usa un bucket privado y permisos limitados a `PutObject`/`GetObject`.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`: credenciales de servidor para adjuntos de facturas. Usa un bucket privado y permisos limitados a `PutObject`, `GetObject` y `HeadObject`.
 
 `AUTH_SECRET` debe coincidir exactamente con el configurado en KR POS; no se comparte ni se copia el valor al repositorio. Invex emite su propia cookie `session` en su host. No requiere ni intenta compartir la cookie del navegador con el subdominio de KR POS. El usuario inicia sesión con su cuenta de KR POS y luego elige un perfil e ingresa su PIN.
 
@@ -55,3 +55,5 @@ npm run dev
 ```
 
 `npm run build` genera el cliente Prisma y compila el servidor standalone. El `Dockerfile` de esta carpeta construye una imagen separada que escucha en el puerto 3000 y corre como usuario no-root; el proxy del VPS puede asignarle su propio hostname. `npm run dev` usa el puerto local 3011.
+
+`GET /api/health` devuelve `200` cuando Invex puede consultar PostgreSQL y `503` si no puede; no expone detalles de conexión.

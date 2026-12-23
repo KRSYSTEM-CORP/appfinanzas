@@ -117,7 +117,7 @@ fi
 healthy=0
 for attempt in $(seq 1 18); do
   container_id="$(TAG="$tag" docker_run compose -f "$compose_file" ps -q invex)"
-  if [[ -n "$container_id" ]] && docker_run exec "$container_id" node -e 'fetch("http://127.0.0.1:3000/login", { redirect: "manual" }).then((r) => process.exit(r.status >= 200 && r.status < 400 ? 0 : 1)).catch(() => process.exit(1))'; then
+  if [[ -n "$container_id" ]] && docker_run exec "$container_id" node -e 'fetch("http://127.0.0.1:3000/api/health", { redirect: "manual" }).then((r) => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))'; then
     healthy=1
     break
   fi

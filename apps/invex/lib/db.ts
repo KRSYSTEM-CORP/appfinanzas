@@ -19,6 +19,9 @@ export function getPrisma(): PrismaClient {
   });
   const client = new PrismaClient({ adapter });
 
-  if (process.env.NODE_ENV !== "production") globalForInvex.invexPrisma = client;
+  // Invex runs as a long-lived standalone Node server in its own container.
+  // Keep one pool in production too; otherwise each tenant transaction creates
+  // another Prisma client and can exhaust PostgreSQL's connection limit.
+  globalForInvex.invexPrisma = client;
   return client;
 }

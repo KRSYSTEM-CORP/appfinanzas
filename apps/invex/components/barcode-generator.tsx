@@ -53,7 +53,7 @@ export function BarcodeGenerator({
         setCode("");
         setPackageLabel("unidad");
         setUnitFactor("1");
-        setSuccess("Código registrado. Ya puedes imprimir la etiqueta o volver a la recepción.");
+        setSuccess("Código registrado. Ya puedes imprimir la etiqueta o volver al documento.");
         router.refresh();
       } catch {
         setError("No se pudo guardar el código. Revisa la conexión e intenta otra vez.");
@@ -94,7 +94,7 @@ export function BarcodeGenerator({
             <p className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="size-4 text-green" />Consulta de códigos</p>
             <p className="mt-2 text-[11px] leading-5 text-ink-muted">Tu perfil puede buscar y consultar etiquetas. La generación de códigos internos está disponible para gerencia.</p>
           </div>}
-          {returnTo && <Link href={returnTo} className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:text-brand-deep"><ArrowLeft className="size-3.5" />Volver a la recepción</Link>}
+          {returnTo && <Link href={returnTo} className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:text-brand-deep"><ArrowLeft className="size-3.5" />Volver al documento</Link>}
         </div>
 
         <div className="rounded-2xl border border-line bg-surface-soft/45 p-3 sm:p-4">

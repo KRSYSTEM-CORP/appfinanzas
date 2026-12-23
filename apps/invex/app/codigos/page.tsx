@@ -15,10 +15,10 @@ function one(value: string | string[] | undefined): string {
 }
 
 function safeReturnTo(value: string): string | null {
-  if (!value || !value.startsWith("/recepciones/") || value.startsWith("//") || value.includes("\\")) return null;
+  if (!value || (!value.startsWith("/recepciones/") && !value.startsWith("/salidas/")) || value.startsWith("//") || value.includes("\\")) return null;
   try {
     const url = new URL(value, "https://invex.local");
-    if (url.origin !== "https://invex.local" || !url.pathname.startsWith("/recepciones/")) return null;
+    if (url.origin !== "https://invex.local" || (!url.pathname.startsWith("/recepciones/") && !url.pathname.startsWith("/salidas/"))) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return null;
@@ -155,8 +155,13 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5 text-green" />{canManage ? "Generación habilitada para gerencia" : "Perfil de consulta"}</div>
       </section>
 
-      {returnTo && <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-brand/15 bg-brand/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-ink"><span className="font-semibold">Vuelve a tu recepción:</span> registra el código y luego continúa con el escaneo del producto.</p><Link href={returnTo} className="shrink-0 text-[11px] font-semibold text-brand hover:text-brand-deep">Regresar ahora</Link></div>}
-      {requestedCode && !productId && <div className="mt-5 rounded-2xl border border-amber/20 bg-amber/5 px-4 py-3"><p className="text-xs font-semibold text-amber">Código sin producto asignado</p><p className="mt-1 break-all font-mono text-[11px] text-ink">{requestedCode}</p><p className="mt-1 text-[10px] leading-5 text-ink-muted">Selecciona el producto correcto en la lista y guarda este código antes de continuar con la salida.</p></div>}
+      {returnTo && <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-brand/15 bg-brand/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-ink"><span className="font-semibold">Vuelve al documento:</span> registra el código y luego continúa con el escaneo.</p><Link href={returnTo} className="shrink-0 text-[11px] font-semibold text-brand hover:text-brand-deep">Regresar ahora</Link></div>}
+      {requestedCode && !productId && <section className="mt-5 overflow-hidden rounded-[22px] border border-amber/20 bg-amber/5">
+        <div className="border-b border-amber/15 px-4 py-4 sm:px-5"><p className="text-xs font-semibold text-amber">Código sin producto asignado</p><p className="mt-1 break-all font-mono text-[11px] text-ink">{requestedCode}</p><p className="mt-1 text-[10px] leading-5 text-ink-muted">Busca el producto y asígnale este código. También puedes agregar códigos de caja aunque el producto ya tenga otro código activo.</p>
+          <form action="/codigos" className="mt-3 flex gap-2"><input type="hidden" name="codigo" value={requestedCode} />{returnTo && <input type="hidden" name="returnTo" value={returnTo} />}<input name="q" defaultValue={query} placeholder="Filtrar por producto o SKU" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand" /><button className="h-10 shrink-0 rounded-xl bg-brand px-4 text-[10px] font-semibold text-white hover:bg-brand-deep">Buscar</button></form>
+        </div>
+        {data.activeProducts.length === 0 ? <p className="px-5 py-6 text-center text-xs text-ink-muted">No hay productos que coincidan. Prueba con otro nombre o SKU.</p> : <div className="divide-y divide-line">{data.activeProducts.slice(0, 50).map((product) => <article key={product.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{product.name}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{product.sku ? `SKU ${product.sku} · ` : ""}{product.unit}</p></div>{canManage ? <Link href={barcodeHref(product.id, requestedCode, returnTo)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white hover:bg-brand-deep"><Barcode className="size-3.5" />Asignar</Link> : <span className="text-[10px] text-ink-muted">Solo consulta</span>}</article>)}</div>}
+      </section>}
 
       <section className="mt-5 grid gap-3 sm:grid-cols-3">
         <Metric label="Códigos en esta vista" value={number(data.barcodeRows.length)} icon={<Barcode className="size-4" />} />
@@ -185,10 +190,10 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         </>}
       </section>
 
-      <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
+      {!requestedCode && <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Productos sin código activo</h2><p className="mt-1 text-[10px] text-ink-muted">Productos con control de existencias que todavía no tienen una etiqueta activa.</p></div><PackageSearch className="size-4 text-amber" /></div>
         {data.withoutBarcode.length === 0 ? <p className="px-5 py-8 text-center text-xs text-ink-muted">No hay productos activos sin código en esta búsqueda.</p> : <div className="divide-y divide-line">{data.withoutBarcode.map((product) => <article key={product.id} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{product.name}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{product.sku ? `SKU ${product.sku} · ` : ""}{product.unit}</p></div>{canManage ? <Link href={barcodeHref(product.id, requestedCode || undefined, returnTo)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white hover:bg-brand-deep"><Barcode className="size-3.5" />{requestedCode ? "Asignar código" : "Generar"}</Link> : <span className="shrink-0 text-[10px] text-ink-muted">Solo consulta</span>}</article>)}</div>}
-      </section>
+      </section>}
 
       <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Historial de escaneos</h2><p className="mt-1 text-[10px] text-ink-muted">Últimas lecturas de esta sucursal.</p></div><Clock3 className="size-4 text-ink-muted" /></div>
