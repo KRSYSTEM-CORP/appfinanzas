@@ -95,7 +95,7 @@ export async function prepareInvoiceFile(file: File): Promise<PreparedInvoiceFil
     if (!output || !canvas) throw fileError("No se pudo comprimir la imagen.");
     if (output.size > MAX_INVOICE_IMAGE_BYTES) throw fileError("La imagen comprimida supera el límite de 8 MB.");
 
-    if (file.type === output.type && output.size >= file.size) {
+    if (longestEdge <= MAX_IMAGE_EDGE && file.type === output.type && output.size >= file.size) {
       if (file.size > MAX_INVOICE_IMAGE_BYTES) throw fileError("La imagen supera el límite de 8 MB.");
       return { file, originalSizeBytes: file.size, wasCompressed: false };
     }
