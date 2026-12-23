@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -10,6 +11,25 @@ enum UserStatus {
   PENDING
   ACTIVE
   SUSPENDED
+}
+
+enum InvexApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum PlatformAdminStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum InvexApprovalAction {
+  APPROVED
+  REJECTED
+  SUSPENDED
+  REACTIVATED
 }
 
 enum Role {
@@ -53,20 +73,45 @@ enum InvexScanResult {
   INACTIVE
 }
 
-// Read-only Invex client for the existing KR POS schema. Keep table and field
-// names aligned with ../../prisma/schema.prisma; Invex does not own migrations.
 model Company {
-  id              String   @id
-  name            String
-  enabledFeatures String[] @default([])
+  id                 String              @id @default(cuid())
+  name               String
+  phone              String?
+  approvalStatus     InvexApprovalStatus @default(PENDING)
+  approvedByAdminId  String?
+  approvedAt         DateTime?
+  rejectedByAdminId  String?
+  rejectedAt         DateTime?
+  rejectionReason    String?             @db.Text
+  suspendedByAdminId String?
+  suspendedAt        DateTime?
+  suspensionReason   String?             @db.Text
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  approvedByAdmin     PlatformAdmin?       @relation("CompanyApprovedBy", fields: [approvedByAdminId], references: [id], onDelete: SetNull)
+  rejectedByAdmin     PlatformAdmin?       @relation("CompanyRejectedBy", fields: [rejectedByAdminId], references: [id], onDelete: SetNull)
+  suspendedByAdmin    PlatformAdmin?       @relation("CompanySuspendedBy", fields: [suspendedByAdminId], references: [id], onDelete: SetNull)
+  branches            Branch[]
+  roles               CompanyRole[]
+  users               User[]
+  products            Product[]
+  registrationRequest RegistrationRequest?
+  approvalAudits      InvexApprovalAudit[]
+
+  @@index([approvalStatus, createdAt])
 }
 
 model Branch {
-  id        String   @id
+  id        String   @id @default(cuid())
   companyId String
   name      String
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users    User[]
+  products Product[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -74,16 +119,21 @@ model Branch {
 }
 
 model CompanyRole {
-  id          String   @id
+  id          String   @id @default(cuid())
   companyId   String
   name        String
   permissions String[] @default([])
 
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users   User[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
   @@index([companyId])
 }
 
 model User {
-  id           String     @id
+  id           String     @id @default(cuid())
   email        String     @unique
   passwordHash String?
   pinHash      String?
@@ -95,10 +145,15 @@ model User {
   isSuperAdmin Boolean    @default(false)
   firstName    String?
   lastName     String?
+  phone        String?
   photoDataUrl String?    @db.Text
   role         Role       @default(GERENTE)
   roleId       String?
   createdAt    DateTime   @default(now())
+
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch     Branch?      @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
+  customRole CompanyRole? @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
 
   @@unique([companyId, pinKey])
   @@index([companyId])
@@ -113,8 +168,71 @@ model LoginAttempt {
   @@index([key, createdAt])
 }
 
+model PlatformAdmin {
+  id           String              @id @default(cuid())
+  name         String              @default("Administrador de KR System")
+  email        String              @unique
+  passwordHash String
+  status       PlatformAdminStatus @default(ACTIVE)
+  firstName    String?
+  lastName     String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  approvedCompanies  Company[]            @relation("CompanyApprovedBy")
+  rejectedCompanies  Company[]            @relation("CompanyRejectedBy")
+  suspendedCompanies Company[]            @relation("CompanySuspendedBy")
+  approvalAudits     InvexApprovalAudit[]
+}
+
+model RegistrationRequest {
+  id              String              @id @default(cuid())
+  companyName     String
+  ownerFirstName  String
+  ownerLastName   String?
+  email           String
+  phone           String?
+  passwordHash    String
+  codeHash        String?
+  expiresAt       DateTime
+  termsAcceptedAt DateTime?
+  attempts        Int                 @default(0)
+  resendAt        DateTime?
+  status          InvexApprovalStatus @default(PENDING)
+  verifiedAt      DateTime?
+  companyId       String?             @unique
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  company             Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  invexApprovalAudits InvexApprovalAudit[]
+
+  @@unique([email], where: { status: "PENDING" })
+  @@index([email, createdAt])
+  @@index([status, createdAt])
+}
+
+model InvexApprovalAudit {
+  id                    String              @id @default(cuid())
+  companyId             String
+  platformAdminId       String
+  registrationRequestId String?
+  action                InvexApprovalAction
+  reason                String?             @db.Text
+  createdAt             DateTime            @default(now())
+
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  platformAdmin       PlatformAdmin        @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+  registrationRequest RegistrationRequest? @relation(fields: [registrationRequestId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([platformAdminId, createdAt])
+  @@index([registrationRequestId, createdAt])
+}
+
 model Product {
-  id                String   @id
+  id                String   @id @default(cuid())
   name              String
   sku               String?
   category          String?
@@ -127,14 +245,17 @@ model Product {
   companyId         String
   branchId          String
 
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch  Branch  @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
+
   @@unique([branchId, sku])
   @@unique([companyId, branchId, id])
   @@index([companyId, isActive])
   @@index([branchId, isActive])
 }
 
-// Scalar projection of the KR POS tables. Invex uses the existing IDs and
-// does not own migrations for these tables.
+// Historical stock movement snapshots; actor and product references remain
+// local scalar audit identifiers and do not point to KR POS records.
 model StockMovement {
   id             String   @id @default(cuid())
   companyId      String
@@ -142,14 +263,14 @@ model StockMovement {
   productId      String?
   productName    String
   actorId        String?
-  actorName       String
-  reason          String
-  sourceType      String?
-  sourceId        String?
-  quantityChange  Decimal  @db.Decimal(14, 3)
-  stockBefore     Decimal  @db.Decimal(14, 3)
-  stockAfter      Decimal  @db.Decimal(14, 3)
-  createdAt       DateTime @default(now())
+  actorName      String
+  reason         String
+  sourceType     String?
+  sourceId       String?
+  quantityChange Decimal  @db.Decimal(14, 3)
+  stockBefore    Decimal  @db.Decimal(14, 3)
+  stockAfter     Decimal  @db.Decimal(14, 3)
+  createdAt      DateTime @default(now())
 
   @@index([companyId, branchId, createdAt])
   @@index([productId, createdAt])
