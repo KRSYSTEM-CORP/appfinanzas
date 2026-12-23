@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Invex is a separate Next.js package with its own lint configuration.
+    "apps/invex/**",
   ]),
 ]);
 

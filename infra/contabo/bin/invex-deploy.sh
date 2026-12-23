@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
 # Despliegue independiente de Invex. No despliega ni recrea KR POS.
 # Uso:
-#   INVEX_SOURCE_DIR=/ruta/al/repo-invex INVEX_DEPLOY_TARGET=usuario@servidor \
+#   INVEX_SOURCE_DIR=/ruta/al/repo-krpos INVEX_DEPLOY_TARGET=usuario@servidor \
 #     INVEX_REF=main ./invex-deploy.sh
 set -euo pipefail
 
 source_dir="${INVEX_SOURCE_DIR:?Define INVEX_SOURCE_DIR con el repositorio de Invex}"
 target="${INVEX_DEPLOY_TARGET:?Define INVEX_DEPLOY_TARGET como usuario@servidor}"
-ref="${INVEX_REF:-main}"
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-compose_source="${script_dir}/../invex/compose.yml"
+ref="${INVEX_REF:-origin/main}"
+context_path="apps/invex"
+ssh_key="${INVEX_SSH_KEY:-$HOME/.ssh/kr_servidor}"
+ssh_args=()
+if [[ -f "$ssh_key" ]]; then
+  ssh_args=(-i "$ssh_key" -o IdentitiesOnly=yes)
+fi
 
 if [[ ! -d "$source_dir" ]]; then
   echo "No existe INVEX_SOURCE_DIR: $source_dir" >&2
   exit 2
 fi
-if [[ ! -f "${source_dir}/Dockerfile" ]]; then
-  echo "El repositorio de Invex debe tener Dockerfile en su raíz." >&2
+if ! git -C "$source_dir" cat-file -e "${ref}:${context_path}/Dockerfile" 2>/dev/null; then
+  echo "La revisión de KR System debe incluir ${context_path}/Dockerfile." >&2
+  exit 2
+fi
+if ! git -C "$source_dir" cat-file -e "${ref}:infra/contabo/invex/compose.yml" 2>/dev/null; then
+  echo "La revisión de KR System no contiene el Compose project de Invex." >&2
   exit 2
 fi
 
@@ -28,13 +36,15 @@ if [[ ! "$tag" =~ ^[a-f0-9]{12}$ ]]; then
 fi
 
 bundle="$(mktemp "${TMPDIR:-/tmp}/kr-invex-deploy.XXXXXX")"
-trap 'rm -f "$bundle"' EXIT
-git -C "$source_dir" archive --format=tar "$commit" | gzip > "$bundle"
+compose_bundle="$(mktemp "${TMPDIR:-/tmp}/kr-invex-compose.XXXXXX")"
+trap 'rm -f "$bundle" "$compose_bundle"' EXIT
+git -C "$source_dir" archive --format=tar "$commit" "$context_path" | gzip > "$bundle"
+git -C "$source_dir" show "${commit}:infra/contabo/invex/compose.yml" > "$compose_bundle"
 
-scp "$bundle" "$target:/tmp/kr-invex-${tag}.tar.gz"
-scp "$compose_source" "$target:/tmp/kr-invex-compose-${tag}.yml"
+scp "${ssh_args[@]}" "$bundle" "$target:/tmp/kr-invex-${tag}.tar.gz"
+scp "${ssh_args[@]}" "$compose_bundle" "$target:/tmp/kr-invex-compose-${tag}.yml"
 
-ssh "$target" "TAG='${tag}' bash -s" <<'REMOTE'
+ssh "${ssh_args[@]}" "$target" "TAG='${tag}' bash -s" <<'REMOTE'
 set -euo pipefail
 tag="$TAG"
 compose_dir=/opt/kr/invex
@@ -51,8 +61,32 @@ if [[ ! -r "$compose_dir/invex.env" ]]; then
   echo "Falta el archivo privado /opt/kr/invex/invex.env." >&2
   exit 2
 fi
+if [[ "$(stat -c '%a' "$compose_dir/invex.env")" != "600" ]]; then
+  echo "El archivo /opt/kr/invex/invex.env debe tener permisos 600." >&2
+  exit 2
+fi
 
 mkdir -p "$compose_dir"
+had_compose=0
+restore_needed=1
+previous_compose="/tmp/kr-invex-compose-before-${tag}.yml"
+if [[ -f "$compose_file" ]]; then
+  cp -p "$compose_file" "$previous_compose"
+  had_compose=1
+fi
+restore_compose() {
+  if [[ "$had_compose" -eq 1 ]]; then
+    cp -p "$previous_compose" "$compose_file"
+  else
+    rm -f "$compose_file"
+  fi
+  restore_needed=0
+}
+cleanup() {
+  if [[ "$restore_needed" -eq 1 ]]; then restore_compose; fi
+  rm -rf "$source_dir" "/tmp/kr-invex-${tag}.tar.gz" "/tmp/kr-invex-compose-${tag}.yml" "$previous_compose"
+}
+trap cleanup EXIT
 install -m 0644 "/tmp/kr-invex-compose-${tag}.yml" "$compose_file"
 
 previous_image=""
@@ -67,12 +101,12 @@ fi
 
 rm -rf "$source_dir"
 mkdir -p "$source_dir"
-trap 'rm -rf "$source_dir" "/tmp/kr-invex-${tag}.tar.gz" "/tmp/kr-invex-compose-${tag}.yml"' EXIT
 tar -xzf "/tmp/kr-invex-${tag}.tar.gz" -C "$source_dir"
-docker_run build -t "kr-invex:${tag}" "$source_dir"
+docker_run build -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex:${tag}" "$source_dir/apps/invex"
 
 if ! TAG="$tag" docker_run compose -f "$compose_file" up -d --no-deps invex; then
   echo "No inició Invex con la etiqueta ${tag}." >&2
+  restore_compose
   if [[ -n "$previous_tag" ]]; then
     echo "Restaurando kr-invex:${previous_tag}." >&2
     TAG="$previous_tag" docker_run compose -f "$compose_file" up -d --no-deps invex
@@ -91,11 +125,13 @@ for attempt in $(seq 1 18); do
 done
 
 if [[ "$healthy" -eq 1 ]]; then
+  restore_needed=0
   echo "Invex quedó activo con kr-invex:${tag}."
   exit 0
 fi
 
 echo "Falló el health check de Invex con kr-invex:${tag}." >&2
+restore_compose
 if [[ -n "$previous_tag" ]]; then
   echo "Restaurando kr-invex:${previous_tag}." >&2
   TAG="$previous_tag" docker_run compose -f "$compose_file" up -d --no-deps invex
