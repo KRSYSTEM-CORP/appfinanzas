@@ -13,7 +13,7 @@ const noStore = { "Cache-Control": "no-store" };
 export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return Response.json({ error: "Inicia sesión para adjuntar una factura." }, { status: 401, headers: noStore });
-  if (session.isLocked || !session.hasInvex || (session.role !== "GERENTE" && !session.isSuperAdmin)) {
+  if (session.isLocked || !session.hasInvex || !session.canManagePurchases) {
     return Response.json({ error: "No tienes permiso para adjuntar facturas." }, { status: 403, headers: noStore });
   }
 

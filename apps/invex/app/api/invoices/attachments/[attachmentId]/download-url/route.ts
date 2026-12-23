@@ -9,7 +9,7 @@ const noStore = { "Cache-Control": "no-store" };
 export async function GET(_request: Request, context: { params: Promise<{ attachmentId: string }> }) {
   const session = await getSession();
   if (!session) return Response.json({ error: "Inicia sesión para abrir la factura." }, { status: 401, headers: noStore });
-  if (session.isLocked || !session.hasInvex || (session.role !== "GERENTE" && !session.isSuperAdmin)) {
+  if (session.isLocked || !session.hasInvex || !session.canManagePurchases) {
     return Response.json({ error: "No tienes permiso para abrir facturas." }, { status: 403, headers: noStore });
   }
 

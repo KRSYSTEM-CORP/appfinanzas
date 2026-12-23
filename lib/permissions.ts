@@ -5,6 +5,8 @@ export const PERMISSIONS = [
   { id: "pos", label: "Punto de venta" },
   { id: "inventory", label: "Inventario" },
   { id: "invex", label: "Invex · acceso al almacén" },
+  { id: "invex-purchases", label: "Invex · órdenes y reportes" },
+  { id: "invex-codes", label: "Invex · administración de códigos" },
   { id: "purchases", label: "Compras y proveedores" },
   { id: "crm", label: "Clientes (CRM)" },
   { id: "admin", label: "Administración" },

@@ -23,7 +23,7 @@ const modules = [
 ];
 
 export function AppShell({ session, active, children }: { session: InvexSession; active: string; children: ReactNode }) {
-  const isAdmin = session.role === "GERENTE" || session.isSuperAdmin;
+  const isAdmin = session.canManagePurchases;
   const visibleModules = modules.filter((module) => !module.admin || isAdmin);
   const profile = session.roleName ?? (isAdmin ? "Gerente" : "Almacenista");
 

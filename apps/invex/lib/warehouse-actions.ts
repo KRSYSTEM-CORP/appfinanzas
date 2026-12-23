@@ -3,7 +3,8 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { requireInvexAdmin, requireInvexSession } from "@/lib/guards";
+import { requireInvexAdmin, requireInvexCodeAdmin, requireInvexSession } from "@/lib/guards";
+import { InvoiceFileValidationError, verifyInvoiceObject } from "@/lib/r2";
 import { withTenant } from "@/lib/tenant";
 
 type ActionResult = { ok: true; id?: string; code?: string } | { ok: false; error: string };
@@ -12,8 +13,7 @@ type ScanContext = "RECEIVING" | "DISPATCH" | "LOOKUP";
 
 const decimalPlaces = 3;
 const milli = 10 ** decimalPlaces;
-const MAX_INVOICE_IMAGE_BYTES = 8 * 1024 * 1024;
-const MAX_INVOICE_PDF_BYTES = 16 * 1024 * 1024;
+const MAX_QUANTITY = new Prisma.Decimal("99999999999.999");
 
 function text(value: FormDataEntryValue | null, max = 200): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -193,31 +193,37 @@ export async function attachInvoiceToPurchaseOrder(
   attachment: { objectKey: string; contentType: string; sizeBytes: number },
 ): Promise<{ success: true } | { success: false; error: string }> {
   const session = await requireInvexAdmin();
-  const branchId = branchIdOrThrow(session.branchId);
   const { objectKey, contentType, sizeBytes } = attachment;
-  const maxBytes = contentType === "application/pdf" ? MAX_INVOICE_PDF_BYTES : MAX_INVOICE_IMAGE_BYTES;
-  if (!(contentType === "application/pdf" || ["image/jpeg", "image/webp"].includes(contentType))) {
-    return { success: false, error: "El tipo de factura no es compatible." };
-  }
-  const prefix = `companies/${session.companyId}/branches/${branchId}/purchase-orders/${purchaseOrderId}/`;
-  const keyTail = objectKey.startsWith(prefix) ? objectKey.slice(prefix.length) : "";
-  if (!/^[a-f0-9-]{36}\.(?:jpg|webp|pdf)$/i.test(keyTail) || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > maxBytes) {
-    return { success: false, error: "La factura no coincide con la orden o supera el límite permitido." };
-  }
-  if ((contentType === "application/pdf" && !keyTail.endsWith(".pdf")) || (contentType === "image/webp" && !keyTail.endsWith(".webp")) || (contentType === "image/jpeg" && !keyTail.endsWith(".jpg"))) {
-    return { success: false, error: "El tipo de factura no coincide con el archivo cargado." };
-  }
   try {
+    const order = await withTenant(session.companyId, async (tx) => tx.invexPurchaseOrder.findFirst({
+      where: { id: purchaseOrderId, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
+      select: { id: true, branchId: true },
+    }));
+    if (!order) throw new Error("La orden de compra ya no está disponible en esta sucursal.");
+    if (!(contentType === "application/pdf" || ["image/jpeg", "image/webp"].includes(contentType))) {
+      throw new Error("El tipo de factura no es compatible.");
+    }
+    const prefix = `companies/${session.companyId}/branches/${order.branchId}/purchase-orders/${purchaseOrderId}/`;
+    const keyTail = objectKey.startsWith(prefix) ? objectKey.slice(prefix.length) : "";
+    if (!/^[a-f0-9-]{36}\.(?:jpg|webp|pdf)$/i.test(keyTail)) {
+      throw new Error("La factura no coincide con la orden de compra.");
+    }
+    if ((contentType === "application/pdf" && !keyTail.endsWith(".pdf")) || (contentType === "image/webp" && !keyTail.endsWith(".webp")) || (contentType === "image/jpeg" && !keyTail.endsWith(".jpg"))) {
+      throw new Error("El tipo de factura no coincide con el archivo cargado.");
+    }
+    await verifyInvoiceObject({
+      companyId: session.companyId,
+      branchId: order.branchId,
+      purchaseOrderId,
+      objectKey,
+      contentType,
+      sizeBytes,
+    });
     await withTenant(session.companyId, async (tx) => {
-      const order = await tx.invexPurchaseOrder.findFirst({
-        where: { id: purchaseOrderId, companyId: session.companyId, branchId },
-        select: { id: true },
-      });
-      if (!order) throw new Error("La orden de compra ya no está disponible en esta sucursal.");
       await tx.invexPurchaseOrderAttachment.create({
         data: {
           companyId: session.companyId,
-          branchId,
+          branchId: order.branchId,
           purchaseOrderId,
           objectKey,
           contentType,
@@ -230,6 +236,7 @@ export async function attachInvoiceToPurchaseOrder(
     revalidatePath(`/ordenes/${purchaseOrderId}`);
     return { success: true };
   } catch (error) {
+    if (error instanceof InvoiceFileValidationError) return { success: false, error: error.message };
     return { success: false, error: friendlyError(error) };
   }
 }
@@ -240,7 +247,7 @@ export async function createInternalBarcode(input: {
   packageLabel?: string;
   unitFactor?: string;
 }): Promise<ActionResult> {
-  const session = await requireInvexAdmin();
+  const session = await requireInvexCodeAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   const code = (input.barcode?.trim() || `INVX${randomBytes(6).toString("hex").toUpperCase()}`).slice(0, 128);
   const packageLabel = input.packageLabel?.trim().slice(0, 80) || "unidad";
@@ -387,6 +394,8 @@ export async function addReceiptScan(input: {
         select: { id: true, purchaseOrderId: true, warehouseId: true },
       });
       if (!receipt) throw new Error("La recepción no existe o ya fue confirmada.");
+      const itemCount = await tx.invexReceiptItem.count({ where: { companyId: session.companyId, branchId, receiptId: receipt.id } });
+      if (itemCount >= 200) throw new Error("Esta recepción llegó al límite de 200 lecturas. Confirma esta entrada y crea otra para continuar.");
       const code = input.code.trim().slice(0, 128);
       const barcode = await tx.invexProductBarcode.findFirst({
         where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
@@ -409,7 +418,7 @@ export async function addReceiptScan(input: {
       });
       if (!location) throw new Error("La recepción no tiene una ubicación activa.");
       const baseQuantity = decimalFromMilli(packageCountMilli).mul(barcode.unitFactor).toDecimalPlaces(3);
-      if (baseQuantity.lte(0)) throw new Error("La cantidad convertida debe ser mayor que cero.");
+      if (baseQuantity.lte(0) || baseQuantity.gt(MAX_QUANTITY)) throw new Error("La cantidad convertida queda fuera del rango permitido.");
       await tx.invexReceiptItem.create({
         data: {
           companyId: session.companyId,
@@ -448,15 +457,46 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
       `;
       const receipt = await tx.invexReceipt.findFirst({
         where: { id: receiptId, companyId: session.companyId, branchId, status: "DRAFT" },
-        select: { id: true, warehouseId: true },
+        select: { id: true, warehouseId: true, purchaseOrderId: true },
       });
       if (!receipt) throw new Error("La recepción no existe o ya fue procesada.");
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "InvexPurchaseOrderItem"
+        WHERE "companyId" = ${session.companyId} AND "branchId" = ${branchId} AND "purchaseOrderId" = ${receipt.purchaseOrderId}
+        ORDER BY "id" FOR UPDATE
+      `;
       const items = await tx.invexReceiptItem.findMany({
         where: { companyId: session.companyId, branchId, receiptId },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { productId: true, warehouseId: true, locationId: true, quantity: true, batchNumber: true, expirationDate: true },
+        select: { purchaseOrderItemId: true, productId: true, warehouseId: true, locationId: true, quantity: true, batchNumber: true, expirationDate: true },
       });
       if (items.length === 0) throw new Error("Escanea al menos un producto antes de confirmar la entrada.");
+      const orderItems = await tx.invexPurchaseOrderItem.findMany({
+        where: { companyId: session.companyId, branchId, purchaseOrderId: receipt.purchaseOrderId },
+        select: { id: true, productId: true, quantityOrdered: true },
+      });
+      const orderItemMap = new Map(orderItems.map((item) => [item.id, item]));
+      const confirmedReceipts = await tx.invexReceipt.findMany({
+        where: { companyId: session.companyId, branchId, purchaseOrderId: receipt.purchaseOrderId, status: "CONFIRMED" },
+        select: { id: true },
+      });
+      const confirmedItems = confirmedReceipts.length ? await tx.invexReceiptItem.findMany({
+        where: { companyId: session.companyId, branchId, purchaseOrderId: receipt.purchaseOrderId, receiptId: { in: confirmedReceipts.map((row) => row.id) } },
+        select: { purchaseOrderItemId: true, quantity: true },
+      }) : [];
+      const receivedByOrderItem = new Map<string, Prisma.Decimal>();
+      for (const item of confirmedItems) receivedByOrderItem.set(item.purchaseOrderItemId, (receivedByOrderItem.get(item.purchaseOrderItemId) ?? new Prisma.Decimal(0)).add(item.quantity));
+      const currentByOrderItem = new Map<string, Prisma.Decimal>();
+      for (const item of items) currentByOrderItem.set(item.purchaseOrderItemId, (currentByOrderItem.get(item.purchaseOrderItemId) ?? new Prisma.Decimal(0)).add(item.quantity));
+      for (const [orderItemId, currentQuantity] of currentByOrderItem) {
+        const orderItem = orderItemMap.get(orderItemId);
+        if (!orderItem) throw new Error("Una línea de recepción ya no pertenece a la orden de compra.");
+        const receivedBefore = receivedByOrderItem.get(orderItemId) ?? new Prisma.Decimal(0);
+        if (receivedBefore.add(currentQuantity).gt(orderItem.quantityOrdered)) {
+          const remaining = new Prisma.Decimal(orderItem.quantityOrdered).minus(receivedBefore).toFixed(3);
+          throw new Error(`La recepción supera lo ordenado para uno de los productos. Quedan ${remaining} unidades por recibir.`);
+        }
+      }
       const products = await lockProducts(tx, session.companyId, branchId, items.map((item) => item.productId));
       if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock)) {
         throw new Error("Uno de los productos ya no participa en el control de existencias.");
@@ -465,56 +505,65 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
       const actor = await activeActor(tx, session);
       for (const product of products) await assertAggregateMatches(tx, { companyId: session.companyId, branchId, productId: product.id, stock: new Prisma.Decimal(product.stock) });
 
-      const runningStock = new Map(products.map((product) => [product.id, new Prisma.Decimal(product.stock)]));
+      const quantityByProduct = new Map<string, Prisma.Decimal>();
+      for (const item of items) quantityByProduct.set(item.productId, (quantityByProduct.get(item.productId) ?? new Prisma.Decimal(0)).add(item.quantity));
+      const lotGroups = new Map<string, { productId: string; warehouseId: string; locationId: string; lotKey: string; batchNumber: string | null; expirationDate: Date | null; quantity: Prisma.Decimal }>();
       for (const item of items) {
-        const product = productMap.get(item.productId)!;
-        const previous = runningStock.get(product.id)!;
-        const next = previous.add(item.quantity).toDecimalPlaces(3);
         const expirationPart = item.expirationDate?.toISOString().slice(0, 10) ?? "";
         const batchPart = item.batchNumber?.trim() ?? "";
         const lotKey = batchPart || expirationPart ? `LOT:${batchPart}:${expirationPart}`.slice(0, 160) : "DEFAULT";
+        const key = JSON.stringify([item.productId, item.warehouseId, item.locationId, lotKey]);
+        const existing = lotGroups.get(key);
+        if (existing) existing.quantity = existing.quantity.add(item.quantity);
+        else lotGroups.set(key, { productId: item.productId, warehouseId: item.warehouseId, locationId: item.locationId, lotKey, batchNumber: item.batchNumber, expirationDate: item.expirationDate, quantity: new Prisma.Decimal(item.quantity) });
+      }
+      for (const group of lotGroups.values()) {
         await tx.invexInventoryLevel.upsert({
           where: {
             companyId_branchId_productId_warehouseId_locationId_lotKey: {
               companyId: session.companyId,
               branchId,
-              productId: product.id,
-              warehouseId: item.warehouseId,
-              locationId: item.locationId,
-              lotKey,
+              productId: group.productId,
+              warehouseId: group.warehouseId,
+              locationId: group.locationId,
+              lotKey: group.lotKey,
             },
           },
           create: {
             companyId: session.companyId,
             branchId,
-            productId: product.id,
-            warehouseId: item.warehouseId,
-            locationId: item.locationId,
-            lotKey,
-            batchNumber: item.batchNumber,
-            expirationDate: item.expirationDate,
-            quantity: item.quantity,
+            productId: group.productId,
+            warehouseId: group.warehouseId,
+            locationId: group.locationId,
+            lotKey: group.lotKey,
+            batchNumber: group.batchNumber,
+            expirationDate: group.expirationDate,
+            quantity: group.quantity,
           },
-          update: { quantity: { increment: item.quantity } },
+          update: { quantity: { increment: group.quantity } },
         });
-        await tx.product.update({ where: { id: product.id }, data: { stock: { increment: item.quantity } } });
+      }
+      for (const [productId, quantity] of quantityByProduct) {
+        const product = productMap.get(productId)!;
+        const previous = new Prisma.Decimal(product.stock);
+        const next = previous.add(quantity).toDecimalPlaces(3);
+        await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantity } } });
         await tx.stockMovement.create({
           data: {
             companyId: session.companyId,
             branchId,
-            productId: product.id,
+            productId,
             productName: product.name,
             actorId: actor.id,
             actorName: actor.name,
             reason: "PURCHASE",
             sourceType: "invex_receipt",
             sourceId: receipt.id,
-            quantityChange: item.quantity,
+            quantityChange: quantity,
             stockBefore: previous,
             stockAfter: next,
           },
         });
-        runningStock.set(product.id, next);
       }
       const status = await tx.invexReceipt.updateMany({
         where: { id: receipt.id, companyId: session.companyId, branchId, status: "DRAFT" },
@@ -576,6 +625,8 @@ export async function addDispatchScan(input: { dispatchId: string; code: string;
         select: { id: true, warehouseId: true },
       });
       if (!dispatch) throw new Error("La salida no existe o ya fue confirmada.");
+      const itemCount = await tx.invexDispatchItem.count({ where: { companyId: session.companyId, branchId, dispatchId: dispatch.id } });
+      if (itemCount >= 200) throw new Error("Esta salida llegó al límite de 200 lecturas. Confirma esta salida y crea otra para continuar.");
       const code = input.code.trim().slice(0, 128);
       const barcode = await tx.invexProductBarcode.findFirst({
         where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
@@ -599,6 +650,7 @@ export async function addDispatchScan(input: { dispatchId: string; code: string;
       });
       if (!location) throw new Error("No hay una ubicación activa en el almacén elegido.");
       const quantity = decimalFromMilli(packageCountMilli).mul(barcode.unitFactor).toDecimalPlaces(3);
+      if (quantity.lte(0) || quantity.gt(MAX_QUANTITY)) throw new Error("La cantidad convertida queda fuera del rango permitido.");
       const available = await tx.invexInventoryLevel.aggregate({
         where: { companyId: session.companyId, branchId, productId: product.id, warehouseId: dispatch.warehouseId, locationId: location.id },
         _sum: { quantity: true },
@@ -658,33 +710,31 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
       const actor = await activeActor(tx, session);
       for (const product of products) await assertAggregateMatches(tx, { companyId: session.companyId, branchId, productId: product.id, stock: new Prisma.Decimal(product.stock) });
       const totalByProduct = new Map<string, Prisma.Decimal>();
-      const totalByLocation = new Map<string, Prisma.Decimal>();
+      const locationGroups = new Map<string, { productId: string; locationId: string; quantity: Prisma.Decimal }>();
       for (const item of items) {
         totalByProduct.set(item.productId, (totalByProduct.get(item.productId) ?? new Prisma.Decimal(0)).add(item.quantity));
-        const key = `${item.productId}:${item.locationId}`;
-        totalByLocation.set(key, (totalByLocation.get(key) ?? new Prisma.Decimal(0)).add(item.quantity));
+        const key = `${item.productId}\u0000${item.locationId}`;
+        const group = locationGroups.get(key);
+        if (group) group.quantity = group.quantity.add(item.quantity);
+        else locationGroups.set(key, { productId: item.productId, locationId: item.locationId, quantity: new Prisma.Decimal(item.quantity) });
       }
       const productMap = new Map(products.map((product) => [product.id, product]));
-      for (const [key, quantity] of totalByLocation) {
-        const [productId, locationId] = key.split(":");
+      for (const group of locationGroups.values()) {
         const available = await tx.invexInventoryLevel.aggregate({
-          where: { companyId: session.companyId, branchId, productId, warehouseId: dispatch.warehouseId, locationId },
+          where: { companyId: session.companyId, branchId, productId: group.productId, warehouseId: dispatch.warehouseId, locationId: group.locationId },
           _sum: { quantity: true },
         });
-        if (new Prisma.Decimal(available._sum.quantity ?? 0).lt(quantity)) throw new Error("El saldo cambió mientras se preparaba la salida. Actualiza el borrador y vuelve a escanear.");
+        if (new Prisma.Decimal(available._sum.quantity ?? 0).lt(group.quantity)) throw new Error("El saldo cambió mientras se preparaba la salida. Actualiza el borrador y vuelve a escanear.");
       }
 
-      const runningStock = new Map(products.map((product) => [product.id, new Prisma.Decimal(product.stock)]));
       for (const [productId, quantity] of totalByProduct) {
         const product = productMap.get(productId)!;
-        const previous = runningStock.get(productId)!;
-        if (previous.lt(quantity)) throw new Error(`Existencia insuficiente de ${product.name}.`);
-        runningStock.set(productId, previous.minus(quantity).toDecimalPlaces(3));
+        if (new Prisma.Decimal(product.stock).lt(quantity)) throw new Error(`Existencia insuficiente de ${product.name}.`);
       }
-      for (const item of items) {
-        let remaining = new Prisma.Decimal(item.quantity);
+      for (const group of locationGroups.values()) {
+        let remaining = group.quantity;
         const levels = await tx.invexInventoryLevel.findMany({
-          where: { companyId: session.companyId, branchId, productId: item.productId, warehouseId: dispatch.warehouseId, locationId: item.locationId, quantity: { gt: 0 } },
+          where: { companyId: session.companyId, branchId, productId: group.productId, warehouseId: dispatch.warehouseId, locationId: group.locationId, quantity: { gt: 0 } },
           orderBy: [{ expirationDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }],
           select: { id: true, quantity: true },
         });

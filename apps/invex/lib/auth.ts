@@ -30,6 +30,8 @@ export type InvexSession = {
   featureEnabled: boolean;
   isLocked: boolean;
   hasInvex: boolean;
+  canManagePurchases: boolean;
+  canManageBarcodes: boolean;
 };
 
 function authSecret(): string {
@@ -165,8 +167,15 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
         })
       : null;
     const roleName = companyRole?.name ?? null;
+    const rolePermissions = companyRole?.permissions ?? [];
     const hasInvexPermission = user.isSuperAdmin || (user.roleId
-      ? companyRole?.permissions.includes("invex") ?? false
+      ? rolePermissions.includes("invex")
+      : user.role === "GERENTE");
+    const canManagePurchases = user.isSuperAdmin || (user.roleId
+      ? rolePermissions.includes("invex-purchases")
+      : user.role === "GERENTE");
+    const canManageBarcodes = user.isSuperAdmin || (user.roleId
+      ? rolePermissions.includes("invex-codes")
       : user.role === "GERENTE");
 
     const featureEnabled = company.enabledFeatures.includes("invex");
@@ -183,6 +192,8 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
       featureEnabled,
       isLocked: payload.lk === true,
       hasInvex: featureEnabled && hasInvexPermission,
+      canManagePurchases: featureEnabled && canManagePurchases,
+      canManageBarcodes: featureEnabled && canManageBarcodes,
     };
   });
 });

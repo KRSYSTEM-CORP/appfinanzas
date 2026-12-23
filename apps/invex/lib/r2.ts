@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { INVOICE_CONTENT_TYPES, MAX_INVOICE_IMAGE_BYTES, MAX_INVOICE_PDF_BYTES, type InvoiceContentType } from "@/lib/invoice-policy";
 
@@ -152,4 +152,22 @@ export async function createInvoiceDownloadUrl(input: {
   });
   const downloadUrl = await getSignedUrl(r2, command, { expiresIn: R2_DOWNLOAD_URL_TTL_SECONDS });
   return { downloadUrl, contentType, expiresIn: R2_DOWNLOAD_URL_TTL_SECONDS };
+}
+
+export async function verifyInvoiceObject(input: {
+  companyId: string;
+  branchId: string;
+  purchaseOrderId: string;
+  objectKey: string;
+  contentType: string;
+  sizeBytes: number;
+}): Promise<void> {
+  const objectKey = invoiceKeyForPurchaseOrder(input);
+  const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
+  const { client: r2, bucket } = getR2Client();
+  const head = await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+  const storedType = head.ContentType?.split(";")[0].trim().toLowerCase();
+  if (head.ContentLength !== input.sizeBytes || storedType !== contentType) {
+    throw new InvoiceFileValidationError("El archivo guardado no coincide con el tipo y tamaño declarados.");
+  }
 }
