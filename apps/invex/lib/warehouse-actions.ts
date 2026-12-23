@@ -108,14 +108,31 @@ async function resolveDefaultLocation(
         where: { companyId, branchId, isActive: true },
         orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
         select: { id: true, name: true },
-      });
+      }) ?? await (async () => {
+        const inactiveDefault = await tx.invexWarehouse.findFirst({ where: { companyId, branchId, isDefault: true }, select: { id: true, name: true } });
+        if (inactiveDefault) return tx.invexWarehouse.update({ where: { id: inactiveDefault.id }, data: { isActive: true }, select: { id: true, name: true } });
+        return tx.invexWarehouse.upsert({
+          where: { companyId_branchId_code: { companyId, branchId, code: "MAIN" } },
+          create: { companyId, branchId, name: "Almacén principal", code: "MAIN", isDefault: true, isActive: true },
+          update: { isDefault: true, isActive: true },
+          select: { id: true, name: true },
+        });
+      })();
   if (!warehouse) throw new Error("No hay un almacén activo para esta sucursal.");
   const location = await tx.invexLocation.findFirst({
     where: { companyId, branchId, warehouseId: warehouse.id, isActive: true },
     orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     select: { id: true, code: true },
-  });
-  if (!location) throw new Error("El almacén elegido no tiene una ubicación activa.");
+  }) ?? await (async () => {
+    const inactiveDefault = await tx.invexLocation.findFirst({ where: { companyId, branchId, warehouseId: warehouse.id, isDefault: true }, select: { id: true, code: true } });
+    if (inactiveDefault) return tx.invexLocation.update({ where: { id: inactiveDefault.id }, data: { isActive: true }, select: { id: true, code: true } });
+    return tx.invexLocation.upsert({
+      where: { warehouseId_code: { warehouseId: warehouse.id, code: "GENERAL" } },
+      create: { companyId, branchId, warehouseId: warehouse.id, code: "GENERAL", description: "Ubicación general", isDefault: true, isActive: true },
+      update: { isDefault: true, isActive: true },
+      select: { id: true, code: true },
+    });
+  })();
   return { warehouse, location };
 }
 
