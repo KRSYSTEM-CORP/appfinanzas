@@ -1,0 +1,26 @@
+FROM node:22-alpine AS dependencies
+RUN apk add --no-cache openssl
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+FROM node:22-alpine AS builder
+RUN apk add --no-cache openssl
+WORKDIR /app
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine AS runner
+RUN apk add --no-cache openssl
+RUN addgroup -g 10001 -S invex && adduser -u 10001 -S -D -H -G invex invex
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+COPY --chown=invex:invex --from=builder /app/.next/standalone ./
+COPY --chown=invex:invex --from=builder /app/.next/static ./.next/static
+COPY --chown=invex:invex --from=builder /app/public ./public
+USER invex
+EXPOSE 3000
+CMD ["node", "server.js"]

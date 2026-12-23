@@ -5,7 +5,7 @@ import { Toaster } from "sonner";
 import { Sidebar } from "@/components/nav/Sidebar";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { KrPosTour } from "@/components/onboarding/KrPosTour";
-import { getSession } from "@/lib/session";
+import { getSession, hasPermission } from "@/lib/session";
 import { RenewalBanner } from "@/components/nav/RenewalBanner";
 import { PaymentStatusBanner } from "@/components/nav/PaymentStatusBanner";
 import { getPaymentBannerState } from "@/lib/payment-banner";
@@ -121,10 +121,13 @@ export default async function RootLayout({
             sellerName={session.sellerName}
             allowedSections={session.allowedSections}
             permissions={session.permissions}
-            featureLinks={FEATURES.filter((f) => f.href && hasFeature(session.enabledFeatures, f.id)).map((f) => ({
-              href: f.href as string,
-              label: f.label,
-              managerOnly: f.managerOnly ?? false,
+            featureLinks={FEATURES.filter((feature) => {
+              if (!feature.href || !hasFeature(session.enabledFeatures, feature.id)) return false;
+              return !feature.permission || hasPermission(session, feature.permission);
+            }).map((feature) => ({
+              href: feature.href as string,
+              label: feature.label,
+              managerOnly: feature.managerOnly ?? false,
             }))}
             branches={branches.map((b) => ({ id: b.id, name: b.name }))}
             currentBranchId={session.branchId}

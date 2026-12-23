@@ -29,6 +29,29 @@ krpos.krsystem-corp.com {
 	}
 }
 
+# Invex se ejecuta en un Compose project separado, unido a la red externa
+# kr-net para que Caddy pueda resolver el servicio `invex` sin publicar puertos.
+invex.krsystem-corp.com {
+	encode zstd gzip
+
+	reverse_proxy invex:3000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+		# Caddy fija la IP real del cliente para los registros de acceso.
+		header_up X-Real-IP {remote_host}
+		# Corrige URLs internas que Next pueda usar en encabezados Location.
+		header_down Location "^https?://0\.0\.0\.0:3000" "https://invex.krsystem-corp.com"
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	log {
+		output stdout
+	}
+}
+
 adminapi.krsystem-corp.com {
 	@ok path /pos /health
 	handle @ok {

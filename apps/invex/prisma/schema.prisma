@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum Role {
+  GERENTE
+  VENDEDOR
+}
+
+enum InvexDocumentStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum InvexBarcodeSymbology {
+  CODE128
+  EAN13
+  EAN8
+  UPC_A
+  UPC_E
+}
+
+enum InvexBarcodeSource {
+  MANUFACTURER
+  INTERNAL
+}
+
+enum InvexScanContext {
+  RECEIVING
+  DISPATCH
+  LOOKUP
+}
+
+enum InvexScanSource {
+  CAMERA
+  SCANNER
+}
+
+enum InvexScanResult {
+  MATCHED
+  UNMATCHED
+  INACTIVE
+}
+
+// Read-only Invex client for the existing KR POS schema. Keep table and field
+// names aligned with ../../prisma/schema.prisma; Invex does not own migrations.
+model Company {
+  id              String   @id
+  name            String
+  enabledFeatures String[] @default([])
+}
+
+model Branch {
+  id        String   @id
+  companyId String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model CompanyRole {
+  id          String   @id
+  companyId   String
+  name        String
+  permissions String[] @default([])
+
+  @@index([companyId])
+}
+
+model User {
+  id           String     @id
+  email        String     @unique
+  passwordHash String?
+  pinHash      String?
+  pinKey       String?
+  tokenVersion Int        @default(0)
+  companyId    String
+  branchId     String?
+  status       UserStatus @default(ACTIVE)
+  isSuperAdmin Boolean    @default(false)
+  firstName    String?
+  lastName     String?
+  photoDataUrl String?    @db.Text
+  role         Role       @default(GERENTE)
+  roleId       String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([companyId, pinKey])
+  @@index([companyId])
+  @@index([branchId])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+model Product {
+  id                String   @id
+  name              String
+  sku               String?
+  category          String?
+  stock             Decimal  @default(0) @db.Decimal(14, 3)
+  lowStockThreshold Decimal  @default(5) @db.Decimal(14, 3)
+  trackStock        Boolean  @default(true)
+  unit              String   @default("unidad")
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  companyId         String
+  branchId          String
+
+  @@unique([branchId, sku])
+  @@unique([companyId, branchId, id])
+  @@index([companyId, isActive])
+  @@index([branchId, isActive])
+}
+
+// Scalar projection of the KR POS tables. Invex uses the existing IDs and
+// does not own migrations for these tables.
+model StockMovement {
+  id             String   @id @default(cuid())
+  companyId      String
+  branchId       String
+  productId      String?
+  productName    String
+  actorId        String?
+  actorName       String
+  reason          String
+  sourceType      String?
+  sourceId        String?
+  quantityChange  Decimal  @db.Decimal(14, 3)
+  stockBefore     Decimal  @db.Decimal(14, 3)
+  stockAfter      Decimal  @db.Decimal(14, 3)
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, branchId, createdAt])
+  @@index([productId, createdAt])
+}
+
+model InvexWarehouse {
+  id        String   @id @default(cuid())
+  companyId String
+  branchId  String
+  name      String
+  code      String
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, code])
+  @@index([companyId, branchId, isActive])
+}
+
+model InvexLocation {
+  id          String   @id @default(cuid())
+  companyId   String
+  branchId    String
+  warehouseId String
+  code        String
+  description String?
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@unique([companyId, branchId, warehouseId, id])
+  @@unique([warehouseId, code])
+  @@index([companyId, branchId, warehouseId, isActive])
+}
+
+model InvexProductBarcode {
+  id           String                @id @default(cuid())
+  companyId    String
+  branchId     String
+  productId    String
+  barcode      String
+  symbology    InvexBarcodeSymbology @default(CODE128)
+  source       InvexBarcodeSource    @default(INTERNAL)
+  packageLabel String                @default("unidad")
+  unitFactor   Decimal               @default(1) @db.Decimal(14, 3)
+  isPrimary    Boolean               @default(false)
+  isActive     Boolean               @default(true)
+  createdById  String?
+  createdAt    DateTime              @default(now())
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, barcode])
+  @@unique([companyId, branchId, productId, id])
+  @@index([companyId, branchId, productId, isActive])
+}
+
+model InvexInventoryLevel {
+  id             String    @id @default(cuid())
+  companyId      String
+  branchId       String
+  productId      String
+  warehouseId    String
+  locationId     String
+  lotKey         String    @default("DEFAULT")
+  batchNumber    String?
+  expirationDate DateTime? @db.Date
+  quantity       Decimal   @default(0) @db.Decimal(14, 3)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, productId, warehouseId, locationId, lotKey])
+  @@index([companyId, branchId, productId, warehouseId, expirationDate])
+}
+
+model InvexPurchaseOrder {
+  id               String   @id @default(cuid())
+  companyId        String
+  branchId         String
+  orderNumber      String
+  supplierName     String
+  orderDate        DateTime @db.Date
+  invoiceReference String?
+  notes            String?  @db.Text
+  createdById      String?
+  createdAt        DateTime @default(now())
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, orderNumber])
+  @@index([companyId, branchId, orderDate])
+}
+
+model InvexPurchaseOrderItem {
+  id              String   @id @default(cuid())
+  companyId       String
+  branchId        String
+  purchaseOrderId String
+  productId       String
+  productName     String
+  sku             String?
+  quantityOrdered Decimal  @db.Decimal(14, 3)
+  createdAt       DateTime @default(now())
+
+  @@unique([companyId, branchId, purchaseOrderId, id, productId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexPurchaseOrderAttachment {
+  id              String   @id @default(cuid())
+  companyId       String
+  branchId        String
+  purchaseOrderId String
+  objectKey       String   @unique
+  contentType     String
+  sizeBytes       BigInt
+  uploadedById    String?
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, branchId, purchaseOrderId, createdAt])
+}
+
+model InvexReceipt {
+  id              String              @id @default(cuid())
+  companyId       String
+  branchId        String
+  purchaseOrderId String
+  warehouseId     String
+  reference       String
+  status          InvexDocumentStatus @default(DRAFT)
+  notes           String?             @db.Text
+  createdById     String?
+  confirmedById   String?
+  createdAt       DateTime            @default(now())
+  confirmedAt     DateTime?
+
+  @@unique([companyId, branchId, id, purchaseOrderId, warehouseId])
+  @@unique([companyId, branchId, reference])
+  @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexReceiptItem {
+  id                  String    @id @default(cuid())
+  companyId           String
+  branchId            String
+  receiptId           String
+  purchaseOrderId     String
+  purchaseOrderItemId String
+  productId           String
+  warehouseId         String
+  locationId          String
+  barcodeId           String
+  scannedCode         String
+  quantity            Decimal   @db.Decimal(14, 3)
+  batchNumber         String?
+  expirationDate      DateTime? @db.Date
+  createdAt           DateTime  @default(now())
+
+  @@unique([companyId, branchId, id])
+  @@index([companyId, branchId, receiptId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexDispatch {
+  id            String              @id @default(cuid())
+  companyId     String
+  branchId      String
+  warehouseId   String
+  reference     String
+  reason        String?
+  status        InvexDocumentStatus @default(DRAFT)
+  createdById   String?
+  confirmedById String?
+  createdAt     DateTime            @default(now())
+  confirmedAt   DateTime?
+
+  @@unique([companyId, branchId, id, warehouseId])
+  @@unique([companyId, branchId, reference])
+  @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexDispatchItem {
+  id          String   @id @default(cuid())
+  companyId   String
+  branchId    String
+  dispatchId  String
+  productId   String
+  warehouseId String
+  locationId  String
+  barcodeId   String
+  scannedCode String
+  quantity    Decimal  @db.Decimal(14, 3)
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, branchId, dispatchId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexBarcodeScanEvent {
+  id          String           @id @default(cuid())
+  companyId   String
+  branchId    String
+  barcodeId   String?
+  scannedCode String
+  context     InvexScanContext
+  source      InvexScanSource
+  result      InvexScanResult
+  scannedById String?
+  scannedAt   DateTime         @default(now())
+
+  @@index([companyId, branchId, scannedAt])
+  @@index([companyId, branchId, scannedCode])
+  @@index([companyId, branchId, barcodeId])
+}

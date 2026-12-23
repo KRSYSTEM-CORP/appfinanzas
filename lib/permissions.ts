@@ -1,9 +1,12 @@
-// Permisos de la preview (12) y roles por defecto. Un rol con permisos editables vive en
+// Permisos de módulos y roles por defecto. Un rol con permisos editables vive en
 // CompanyRole; los usuarios sin rol conservan el comportamiento anterior.
 
 export const PERMISSIONS = [
   { id: "pos", label: "Punto de venta" },
   { id: "inventory", label: "Inventario" },
+  { id: "invex", label: "Invex · acceso al almacén" },
+  { id: "invex-purchases", label: "Invex · órdenes y reportes" },
+  { id: "invex-codes", label: "Invex · administración de códigos" },
   { id: "purchases", label: "Compras y proveedores" },
   { id: "crm", label: "Clientes (CRM)" },
   { id: "admin", label: "Administración" },
@@ -27,6 +30,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
   { name: "Gerente", baseRole: "GERENTE", permissions: ALL_PERMISSIONS.filter((p) => p !== "settings") },
   { name: "Cajero", baseRole: "VENDEDOR", permissions: ["pos", "cash", "crm"] },
   { name: "Vendedor", baseRole: "VENDEDOR", permissions: ["pos", "crm"] },
+  { name: "Almacenista", baseRole: "VENDEDOR", permissions: ["invex"] },
   { name: "Contador", baseRole: "VENDEDOR", permissions: ["admin", "stats", "purchases", "costs"] },
 ];
 
@@ -47,6 +51,7 @@ export const DEFAULT_LOCK_MINUTES: Record<string, number> = {
   Gerente: 5,
   Cajero: 5,
   Vendedor: 5,
+  Almacenista: 5,
   Contador: 10,
 };
 export const LOCK_MINUTE_CHOICES = [5, 10, 15] as const;

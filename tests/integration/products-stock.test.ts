@@ -17,9 +17,10 @@ vi.mock("@/lib/session", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/cache", () => ({ getOrSetCache: async (_k: string, _t: number, f: () => unknown) => f(), invalidateCache: async () => {} }));
 
-const { updateProduct } = await import("@/lib/actions/products");
+const { adjustStock, updateProduct } = await import("@/lib/actions/products");
 
 let startStock = 0;
+let startedAt = new Date();
 
 // Lo mismo que envía el formulario de edición.
 function editForm(
@@ -53,15 +54,30 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await owner.product.update({ where: { id: ctx.productId }, data: { stock: startStock } });
-  await owner.stockMovement.deleteMany({ where: { productId: ctx.productId, sourceType: "product", quantityChange: 7 } });
+  const current = Number((await owner.product.findUniqueOrThrow({ where: { id: ctx.productId } })).stock);
+  const difference = startStock - current;
+  if (difference > 0) await adjustStock(ctx.productId, "ENTRADA", difference, "integration stock test");
+  if (difference < 0) await adjustStock(ctx.productId, "SALIDA", -difference, "integration stock test");
+  await owner.stockMovement.deleteMany({
+    where: {
+      productId: ctx.productId,
+      createdAt: { gte: startedAt },
+      OR: [
+        { sourceType: "product", quantityChange: 7 },
+        { sourceType: { startsWith: "salida:integration stock test" } },
+        { sourceType: { startsWith: "entrada:integration stock test" } },
+      ],
+    },
+  });
 });
 
 describe("Sumar existencias", () => {
   it("suma al stock actual aunque el formulario traiga un número viejo", async () => {
+    startedAt = new Date();
     const p = await owner.product.findUniqueOrThrow({ where: { id: ctx.productId } });
     // Una venta ocurre mientras la persona editaba: el stock real baja a p.stock - 3.
-    await owner.product.update({ where: { id: ctx.productId }, data: { stock: Number(p.stock) - 3 } });
+    const out = await adjustStock(ctx.productId, "SALIDA", 3, "integration stock test");
+    expect(out).toEqual({ success: true });
     const r = await updateProduct(ctx.productId, editForm(p, "7"));
     expect(r).toEqual({ success: true });
     const after = await owner.product.findUniqueOrThrow({ where: { id: ctx.productId } });

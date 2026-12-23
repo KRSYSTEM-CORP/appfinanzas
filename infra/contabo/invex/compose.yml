@@ -1,0 +1,18 @@
+# Propuesta de Compose project independiente para Invex.
+# La imagen y el archivo invex.env se preparan en el servidor por separado;
+# este servicio no publica un puerto del VPS y Caddy lo alcanza por kr-net.
+name: invex
+services:
+  invex:
+    image: kr-invex:${TAG:-latest}
+    restart: unless-stopped
+    env_file: ./invex.env
+    networks: [kr-net]
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+networks:
+  kr-net:
+    external: true

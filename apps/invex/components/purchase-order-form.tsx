@@ -1,0 +1,70 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { createPurchaseOrder } from "@/lib/warehouse-actions";
+
+type ProductOption = { id: string; name: string; sku: string | null; unit: string };
+type Line = { productId: string; quantity: string };
+
+export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
+  const router = useRouter();
+  const [lines, setLines] = useState<Line[]>([{ productId: "", quantity: "1" }]);
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function updateLine(index: number, patch: Partial<Line>) {
+    setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    lines.forEach((line) => {
+      if (!line.productId) return;
+      data.append("productId", line.productId);
+      data.append("quantity", line.quantity);
+    });
+    startTransition(async () => {
+      try {
+        const result = await createPurchaseOrder(data);
+        if (result.ok && result.id) {
+          router.push(`/ordenes/${result.id}`);
+          router.refresh();
+        } else if (!result.ok) setError(result.error);
+        else setError("La orden se guardó, pero no se pudo abrir su detalle.");
+      } catch {
+        setError("No se pudo guardar la orden. Revisa la conexión e intenta otra vez.");
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Proveedor</span><input name="supplierName" required maxLength={160} placeholder="Nombre del proveedor" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Fecha de compra</span><input name="orderDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Referencia de factura <span className="font-normal">(opcional)</span></span><input name="invoiceReference" maxLength={100} placeholder="Número de factura" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Nota <span className="font-normal">(opcional)</span></span><input name="notes" maxLength={2000} placeholder="Detalle para el historial" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+      </div>
+
+      <div className="border-t border-line pt-4">
+        <div className="mb-2 flex items-center justify-between gap-3"><div><h3 className="text-xs font-semibold">Productos y cantidades</h3><p className="mt-0.5 text-[10px] text-ink-muted">La orden se guarda como historial. El inventario cambia al confirmar la recepción.</p></div><button type="button" onClick={() => setLines((current) => current.length < 100 ? [...current, { productId: "", quantity: "1" }] : current)} disabled={lines.length >= 100} className="h-9 rounded-lg border border-line px-3 text-[11px] font-semibold text-ink hover:bg-surface-soft">Agregar línea</button></div>
+        <div className="space-y-2.5">
+          {lines.map((line, index) => (
+            <div key={index} className="grid gap-2 rounded-xl bg-surface-soft/60 p-2.5 sm:grid-cols-[minmax(0,1fr)_130px_42px] sm:items-end">
+              <label className="block min-w-0"><span className="sr-only">Producto {index + 1}</span><select value={line.productId} onChange={(event) => updateLine(index, { productId: event.target.value })} required className="h-10 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus:border-brand"><option value="">Seleccionar producto</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` · ${product.sku}` : ""}</option>)}</select></label>
+              <label className="block"><span className="mb-1 block text-[10px] text-ink-muted">Cantidad</span><input value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} type="number" min="0.001" step="0.001" required inputMode="decimal" className="h-10 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus:border-brand" /></label>
+              <button type="button" aria-label="Quitar línea" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, lineIndex) => lineIndex !== index) : current)} className="h-10 rounded-lg border border-line bg-surface text-sm text-ink-muted hover:text-red">×</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {error && <p role="alert" className="rounded-xl border border-red/20 bg-red/5 px-3 py-2.5 text-xs text-red">{error}</p>}
+      <div className="flex justify-end border-t border-line pt-4"><button type="submit" disabled={pending || products.length === 0} className="h-11 rounded-xl bg-brand px-5 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Guardando…" : "Guardar orden"}</button></div>
+      {products.length === 0 && <p className="text-xs text-amber">No hay productos activos con control de existencias en esta sucursal.</p>}
+    </form>
+  );
+}
