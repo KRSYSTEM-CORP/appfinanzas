@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { ArrowRight, Boxes, ShieldCheck } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 import { LoginForm } from "@/components/login-form";
@@ -28,9 +29,13 @@ export default async function LoginPage() {
         <section className="px-6 py-8 sm:px-10 sm:py-12">
           <div className="mb-8 lg:hidden"><InvexLogo compact /><p className="mt-1.5 pl-[47px] text-[9px] font-medium tracking-[.14em] text-ink-muted">INVENTARIO Y MOVIMIENTOS</p></div>
           <LoginForm />
-          <p className="mt-6 text-center text-xs leading-5 text-ink-muted">¿No tienes acceso? Solicita una invitación y el permiso Invex al administrador de KR POS.</p>
+          <p className="mt-6 text-center text-xs leading-5 text-ink-muted">
+            ¿Tu empresa aún no tiene cuenta de Invex?{" "}
+            <Link href="/registro" className="font-medium text-brand underline underline-offset-4">Regístrala aquí</Link>.
+            {" "}El acceso requiere aprobación de KR System.
+          </p>
           <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5" />Tus datos permanecen aislados por empresa</div>
-          <p className="mt-8 text-center text-[10px] text-ink-muted/80">Conectado a KR POS <ArrowRight className="mx-1 inline size-3" /> modo de consulta</p>
+          <p className="mt-8 text-center text-[10px] text-ink-muted/80">Invex mantiene sus cuentas y operaciones por separado <ArrowRight className="mx-1 inline size-3" /> cada solicitud requiere aprobación</p>
         </section>
       </div>
     </main>
