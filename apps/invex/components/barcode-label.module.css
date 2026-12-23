@@ -1,0 +1,127 @@
+.card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.printable {
+  display: flex;
+  width: 50mm;
+  height: 30mm;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px dashed var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.5mm;
+  text-align: center;
+}
+
+.productName {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.barcode {
+  display: block;
+  width: 100%;
+  max-width: 44mm;
+  max-height: 13mm;
+  margin-top: 1mm;
+}
+
+.code {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sku {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 7px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invalid {
+  color: var(--red);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.printButton {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.printButton:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--surface-soft);
+  color: var(--brand);
+}
+
+.printButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@page {
+  size: 50mm 30mm;
+  margin: 0;
+}
+
+@media print {
+  :global(body.invex-print-barcode-label *) {
+    visibility: hidden !important;
+  }
+
+  :global(body.invex-print-barcode-label) .printable,
+  :global(body.invex-print-barcode-label) .printable * {
+    visibility: visible !important;
+  }
+
+  :global(body.invex-print-barcode-label) .printable {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    width: 50mm !important;
+    height: 30mm !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--surface) !important;
+    padding: 1.5mm !important;
+  }
+
+  .printButton {
+    display: none !important;
+  }
+}
