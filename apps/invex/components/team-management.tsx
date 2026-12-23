@@ -8,6 +8,7 @@ import {
   createInvexTeamUser,
   deleteInvexCompanyRole,
   updateInvexCompanyRole,
+  updateInvexTeamUserAssignment,
   updateInvexTeamUserStatus,
 } from "@/lib/actions";
 
@@ -20,6 +21,7 @@ export type TeamUserRow = {
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
   baseRole: "GERENTE" | "VENDEDOR";
   roleId: string | null;
+  branchId: string | null;
   roleName: string;
   branchName: string;
 };
@@ -58,6 +60,7 @@ export function TeamManagement({ users, roles, branches, currentUserId }: {
   const router = useRouter();
   const [tab, setTab] = useState<"users" | "roles">("users");
   const [showUserForm, setShowUserForm] = useState(false);
+  const [editingAssignment, setEditingAssignment] = useState<TeamUserRow | null>(null);
   const [editingRole, setEditingRole] = useState<TeamRoleRow | null | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
@@ -118,6 +121,23 @@ export function TeamManagement({ users, roles, branches, currentUserId }: {
     });
   }
 
+  function saveAssignment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingAssignment) return;
+    const data = new FormData(event.currentTarget);
+    const roleId = String(data.get("roleId") ?? "");
+    const branchId = String(data.get("branchId") ?? "");
+    if (!roleId || !branchId) {
+      setError("Selecciona un rol y una sucursal activa.");
+      return;
+    }
+    runAction(
+      () => updateInvexTeamUserAssignment(editingAssignment.id, roleId, branchId),
+      "El rol y la sucursal se actualizaron.",
+      () => setEditingAssignment(null),
+    );
+  }
+
   function removeRole(role: TeamRoleRow) {
     if (role.memberCount > 0) {
       setError("Asigna primero a sus usuarios a otro rol antes de eliminarlo.");
@@ -171,9 +191,12 @@ export function TeamManagement({ users, roles, branches, currentUserId }: {
                       </div>
                       <div className="flex items-center justify-between gap-3 sm:justify-end">
                         <StatusPill status={user.status} />
-                        {!ownAccount && user.status !== "PENDING" && <button type="button" disabled={pending} onClick={() => runAction(() => updateInvexTeamUserStatus(user.id, nextStatus), nextStatus === "ACTIVE" ? "La cuenta se reactivó." : "La cuenta se suspendió.")} className={`inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition disabled:opacity-60 ${nextStatus === "ACTIVE" ? "border-green/20 text-green hover:bg-green/5" : "border-line text-ink-muted hover:bg-surface-soft hover:text-ink"}`}>
-                          {nextStatus === "ACTIVE" ? <UserCheck className="size-3.5" /> : <X className="size-3.5" />}{nextStatus === "ACTIVE" ? "Reactivar" : "Suspender"}
-                        </button>}
+                        {!ownAccount && <div className="flex flex-wrap justify-end gap-2">
+                          <button type="button" disabled={pending || roles.length === 0 || !branches.some((branch) => branch.isActive)} onClick={() => { setEditingAssignment(user); setError(""); setMessage(""); }} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-line px-3 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-soft hover:text-ink disabled:opacity-50"><Pencil className="size-3.5" />Editar acceso</button>
+                          {user.status !== "PENDING" && <button type="button" disabled={pending} onClick={() => runAction(() => updateInvexTeamUserStatus(user.id, nextStatus), nextStatus === "ACTIVE" ? "La cuenta se reactivó." : "La cuenta se suspendió.")} className={`inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition disabled:opacity-60 ${nextStatus === "ACTIVE" ? "border-green/20 text-green hover:bg-green/5" : "border-line text-ink-muted hover:bg-surface-soft hover:text-ink"}`}>
+                            {nextStatus === "ACTIVE" ? <UserCheck className="size-3.5" /> : <X className="size-3.5" />}{nextStatus === "ACTIVE" ? "Reactivar" : "Suspender"}
+                          </button>}
+                        </div>}
                       </div>
                     </article>
                   );
@@ -209,6 +232,15 @@ export function TeamManagement({ users, roles, branches, currentUserId }: {
           </div>
           {roles.length === 0 && <p className="rounded-xl border border-amber/20 bg-amber/5 px-3 py-2 text-xs text-amber">Crea un rol antes de agregar usuarios.</p>}
           <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={() => setShowUserForm(false)} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold text-ink-muted hover:bg-surface-soft">Cancelar</button><button type="submit" disabled={pending || roles.length === 0 || !branches.some((branch) => branch.isActive)} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:opacity-50">{pending ? "Guardando…" : "Crear usuario"}</button></div>
+        </form>
+      </Modal>}
+
+      {editingAssignment && <Modal title={`Editar acceso · ${displayName(editingAssignment)}`} onClose={() => setEditingAssignment(null)}>
+        <form onSubmit={saveAssignment} className="space-y-4">
+          <p className="text-xs leading-5 text-ink-muted">Cambia los permisos de módulo mediante el rol y define la sucursal que aparecerá al iniciar sesión.</p>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">Rol</span><select name="roleId" required defaultValue={editingAssignment.roleId ?? roles[0]?.id ?? ""} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand"><option value="" disabled>Selecciona un rol</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">Sucursal asignada</span><select name="branchId" required defaultValue={editingAssignment.branchId ?? branches.find((branch) => branch.isActive)?.id ?? ""} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand"><option value="" disabled>Selecciona una sucursal</option>{branches.filter((branch) => branch.isActive).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+          <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={() => setEditingAssignment(null)} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold text-ink-muted hover:bg-surface-soft">Cancelar</button><button type="submit" disabled={pending || roles.length === 0 || !branches.some((branch) => branch.isActive)} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:opacity-50">{pending ? "Guardando…" : "Guardar acceso"}</button></div>
         </form>
       </Modal>}
 

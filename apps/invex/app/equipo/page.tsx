@@ -33,6 +33,7 @@ export default async function TeamPage() {
       status: user.status,
       baseRole: user.role,
       roleId: user.roleId,
+      branchId: user.branchId,
       roleName: user.roleId ? roleById.get(user.roleId)?.name ?? "Rol eliminado" : user.role === "GERENTE" ? "Administrador" : "Sin rol" ,
       branchName: user.branchId ? branchById.get(user.branchId)?.name ?? "Sucursal inactiva" : "Todas las sucursales",
     }));
