@@ -7,24 +7,28 @@ import {
   Boxes,
   ClipboardList,
   LogOut,
+  UsersRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { InvexLogo } from "@/components/invex-logo";
 import { logout } from "@/lib/actions";
 import type { InvexSession } from "@/lib/auth";
 
-const modules = [
+type ModuleLink = { href: string; label: string; icon: typeof Boxes; admin?: boolean; teamAdmin?: boolean };
+
+const modules: ModuleLink[] = [
   { href: "/inventario", label: "Almacén", icon: Boxes, admin: false },
   { href: "/ordenes", label: "Órdenes de compra", icon: ClipboardList, admin: true },
   { href: "/recepciones", label: "Entradas", icon: ArrowDownToLine, admin: true },
   { href: "/salidas", label: "Salidas", icon: ArrowUpFromLine, admin: false },
   { href: "/codigos", label: "Códigos", icon: Barcode, admin: false },
   { href: "/reportes", label: "Reportes", icon: BarChart3, admin: true },
+  { href: "/equipo", label: "Equipo", icon: UsersRound, teamAdmin: true },
 ];
 
 export function AppShell({ session, active, children }: { session: InvexSession; active: string; children: ReactNode }) {
   const isAdmin = session.canManagePurchases;
-  const visibleModules = modules.filter((module) => !module.admin || isAdmin);
+  const visibleModules = modules.filter((module) => (!module.admin || isAdmin) && (!module.teamAdmin || session.role === "GERENTE"));
   const profile = session.roleName ?? (isAdmin ? "Gerente" : "Almacenista");
 
   return (
