@@ -5,21 +5,33 @@
 // id — a company that isn't listed can't see its nav link and is bounced from
 // its pages (requireFeature, lib/session.ts).
 //
-// To add one: build its page(s) under app/, call `await requireFeature("<id>")`
-// at the top of each page and server action, then register it here.
+// To add one: gate its app routes/actions with requireFeature(), or gate an
+// external companion app with the same company feature flag, then register it here.
+import type { PermissionId } from "@/lib/permissions";
+
 export type FeatureDef = {
   id: string;
   label: string;
   // Shown to the platform admin next to the toggle in /admin.
   description: string;
-  // Top-level nav link for the company's users. Omit for a feature that only
-  // changes behavior inside existing pages (check hasFeature() there).
+  // Top-level nav link. Omit for a feature that only changes behavior inside
+  // existing pages (check hasFeature() there).
   href?: string;
   // Hide the nav link from VENDEDOR accounts.
   managerOnly?: boolean;
+  // A role permission required in addition to the company feature toggle.
+  permission?: PermissionId;
 };
 
-export const FEATURES: FeatureDef[] = [];
+export const FEATURES: FeatureDef[] = [
+  {
+    id: "invex",
+    label: "Invex",
+    description: "Consulta de productos y existencias de la sucursal activa.",
+    href: "https://invex.krsystem-corp.com",
+    permission: "invex",
+  },
+];
 
 const FEATURE_IDS = new Set(FEATURES.map((f) => f.id));
 
