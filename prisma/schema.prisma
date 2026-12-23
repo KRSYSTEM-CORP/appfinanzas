@@ -86,6 +86,42 @@ enum Role {
   VENDEDOR
 }
 
+enum InvexDocumentStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum InvexBarcodeSymbology {
+  CODE128
+  EAN13
+  EAN8
+  UPC_A
+  UPC_E
+}
+
+enum InvexBarcodeSource {
+  MANUFACTURER
+  INTERNAL
+}
+
+enum InvexScanContext {
+  RECEIVING
+  DISPATCH
+  LOOKUP
+}
+
+enum InvexScanSource {
+  CAMERA
+  SCANNER
+}
+
+enum InvexScanResult {
+  MATCHED
+  UNMATCHED
+  INACTIVE
+}
+
 // Paper size used to lay out the browser print view (window.print()) for
 // delivery notes, quotes and payment receipts — separate from the jsPDF
 // downloads, which are always Letter-sized. THERMAL_* sizes render a
@@ -317,8 +353,15 @@ model Branch {
   users          User[]
   purchases      Purchase[]
   stockMovements StockMovement[]
+  invexWarehouses InvexWarehouse[]
+  invexPurchaseOrders InvexPurchaseOrder[]
+  invexReceipts       InvexReceipt[]
+  invexDispatches     InvexDispatch[]
+  invexBarcodeScanEvents InvexBarcodeScanEvent[]
 
   @@unique([companyId, name])
+  // Composite target used by Invex foreign keys to prevent cross-company branch references.
+  @@unique([companyId, id])
   @@index([companyId])
 }
 
@@ -422,6 +465,14 @@ model User {
   quotes              Quote[]              @relation("QuoteSeller")
   expenses            Expense[]
   passwordResetTokens PasswordResetToken[]
+  invexPurchaseOrdersCreated InvexPurchaseOrder[]         @relation("InvexPurchaseOrderCreator")
+  invexAttachmentsUploaded   InvexPurchaseOrderAttachment[] @relation("InvexAttachmentUploader")
+  invexReceiptsCreated       InvexReceipt[]               @relation("InvexReceiptCreator")
+  invexReceiptsConfirmed     InvexReceipt[]               @relation("InvexReceiptConfirmer")
+  invexDispatchesCreated     InvexDispatch[]              @relation("InvexDispatchCreator")
+  invexDispatchesConfirmed   InvexDispatch[]              @relation("InvexDispatchConfirmer")
+  invexBarcodeScans          InvexBarcodeScanEvent[]       @relation("InvexBarcodeScanner")
+  invexBarcodesCreated       InvexProductBarcode[]         @relation("InvexBarcodeCreator")
 
   @@unique([companyId, loginUsername])
   @@unique([companyId, pinKey])
@@ -529,8 +580,16 @@ model Product {
   quoteItems          QuoteItem[]
   purchaseItems       PurchaseItem[]
   stockMovements      StockMovement[]
+  invexBarcodes       InvexProductBarcode[]
+  invexInventoryLevels InvexInventoryLevel[]
+  invexPurchaseItems  InvexPurchaseOrderItem[]
+  invexReceiptItems   InvexReceiptItem[]
+  invexDispatchItems  InvexDispatchItem[]
 
   @@unique([branchId, sku])
+  // Composite targets keep inventory records on the exact company + branch
+  // catalog row selected by the caller.
+  @@unique([companyId, branchId, id])
   @@index([companyId, isActive])
   @@index([branchId, isActive])
   @@index([companyId, category])
@@ -559,6 +618,285 @@ model StockMovement {
 
   @@index([companyId, branchId, createdAt])
   @@index([productId, createdAt])
+}
+
+// Invex warehouse extension. Product.stock remains KR POS's branch aggregate;
+// InvexInventoryLevel starts as its per-location projection and later service
+// work must update both within the same transaction.
+model InvexWarehouse {
+  id        String   @id @default(cuid())
+  companyId String
+  branchId  String
+  name      String
+  code      String
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  branch         Branch                 @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade)
+  locations      InvexLocation[]
+  inventoryLevels InvexInventoryLevel[]
+  receipts       InvexReceipt[]
+  dispatches     InvexDispatch[]
+  receiptItems   InvexReceiptItem[]
+  dispatchItems  InvexDispatchItem[]
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, code])
+  @@index([companyId, branchId, isActive])
+}
+
+model InvexLocation {
+  id          String   @id @default(cuid())
+  companyId   String
+  branchId    String
+  warehouseId String
+  code        String
+  description String?
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  warehouse      InvexWarehouse       @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Cascade)
+  inventoryLevels InvexInventoryLevel[]
+  receiptItems   InvexReceiptItem[]
+  dispatchItems  InvexDispatchItem[]
+
+  @@unique([companyId, branchId, warehouseId, id])
+  @@unique([warehouseId, code])
+  @@index([companyId, branchId, warehouseId, isActive])
+}
+
+model InvexProductBarcode {
+  id          String                 @id @default(cuid())
+  companyId   String
+  branchId    String
+  productId   String
+  barcode     String
+  symbology   InvexBarcodeSymbology  @default(CODE128)
+  source      InvexBarcodeSource     @default(INTERNAL)
+  packageLabel String                @default("unidad")
+  unitFactor  Decimal                @default(1) @db.Decimal(14, 3)
+  isPrimary   Boolean                @default(false)
+  isActive    Boolean                @default(true)
+  createdById String?
+  createdAt   DateTime               @default(now())
+
+  product       Product                    @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict)
+  createdBy     User?                      @relation("InvexBarcodeCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  receiptItems  InvexReceiptItem[]
+  dispatchItems InvexDispatchItem[]
+  scanEvents    InvexBarcodeScanEvent[]
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, barcode])
+  @@unique([companyId, branchId, productId, id])
+  @@index([companyId, branchId, productId, isActive])
+}
+
+model InvexInventoryLevel {
+  id             String   @id @default(cuid())
+  companyId      String
+  branchId       String
+  productId      String
+  warehouseId    String
+  locationId     String
+  lotKey         String   @default("DEFAULT")
+  batchNumber    String?
+  expirationDate DateTime? @db.Date
+  quantity       Decimal  @default(0) @db.Decimal(14, 3)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  product   Product        @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict)
+  warehouse InvexWarehouse @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Cascade)
+  location  InvexLocation  @relation(fields: [companyId, branchId, warehouseId, locationId], references: [companyId, branchId, warehouseId, id], onDelete: Restrict)
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, productId, warehouseId, locationId, lotKey])
+  @@index([companyId, branchId, productId, warehouseId, expirationDate])
+}
+
+model InvexPurchaseOrder {
+  id              String   @id @default(cuid())
+  companyId       String
+  branchId        String
+  orderNumber     String
+  supplierName    String
+  orderDate       DateTime @db.Date
+  invoiceReference String?
+  notes           String?  @db.Text
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  branch      Branch                         @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade)
+  items       InvexPurchaseOrderItem[]
+  attachments InvexPurchaseOrderAttachment[]
+  receipts    InvexReceipt[]
+  createdBy   User?                          @relation("InvexPurchaseOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, branchId, id])
+  @@unique([companyId, branchId, orderNumber])
+  @@index([companyId, branchId, orderDate])
+}
+
+model InvexPurchaseOrderItem {
+  id               String   @id @default(cuid())
+  companyId        String
+  branchId         String
+  purchaseOrderId  String
+  productId        String
+  productName      String
+  sku              String?
+  quantityOrdered  Decimal  @db.Decimal(14, 3)
+  createdAt        DateTime @default(now())
+
+  purchaseOrder InvexPurchaseOrder @relation(fields: [companyId, branchId, purchaseOrderId], references: [companyId, branchId, id], onDelete: Cascade)
+  product       Product            @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict)
+  receiptItems  InvexReceiptItem[]
+
+  @@unique([companyId, branchId, purchaseOrderId, id, productId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexPurchaseOrderAttachment {
+  id               String   @id @default(cuid())
+  companyId        String
+  branchId         String
+  purchaseOrderId  String
+  objectKey        String   @unique
+  contentType      String
+  sizeBytes        BigInt
+  uploadedById     String?
+  createdAt        DateTime @default(now())
+
+  purchaseOrder InvexPurchaseOrder @relation(fields: [companyId, branchId, purchaseOrderId], references: [companyId, branchId, id], onDelete: Cascade)
+  uploadedBy    User?              @relation("InvexAttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, branchId, purchaseOrderId, createdAt])
+}
+
+model InvexReceipt {
+  id              String               @id @default(cuid())
+  companyId       String
+  branchId        String
+  purchaseOrderId String
+  warehouseId     String
+  reference       String
+  status          InvexDocumentStatus  @default(DRAFT)
+  notes           String?              @db.Text
+  createdById     String?
+  confirmedById   String?
+  createdAt       DateTime             @default(now())
+  confirmedAt     DateTime?
+
+  branch        Branch            @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade)
+  purchaseOrder InvexPurchaseOrder @relation(fields: [companyId, branchId, purchaseOrderId], references: [companyId, branchId, id], onDelete: Restrict)
+  warehouse     InvexWarehouse    @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Restrict)
+  items         InvexReceiptItem[]
+  createdBy     User?             @relation("InvexReceiptCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedBy   User?             @relation("InvexReceiptConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, branchId, id, purchaseOrderId, warehouseId])
+  @@unique([companyId, branchId, reference])
+  @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexReceiptItem {
+  id                 String   @id @default(cuid())
+  companyId          String
+  branchId           String
+  receiptId          String
+  purchaseOrderId    String
+  purchaseOrderItemId String
+  productId          String
+  warehouseId        String
+  locationId         String
+  barcodeId          String
+  scannedCode        String
+  quantity           Decimal  @db.Decimal(14, 3)
+  batchNumber        String?
+  expirationDate     DateTime? @db.Date
+  createdAt          DateTime @default(now())
+
+  receipt        InvexReceipt             @relation(fields: [companyId, branchId, receiptId, purchaseOrderId, warehouseId], references: [companyId, branchId, id, purchaseOrderId, warehouseId], onDelete: Cascade)
+  purchaseOrderItem InvexPurchaseOrderItem @relation(fields: [companyId, branchId, purchaseOrderId, purchaseOrderItemId, productId], references: [companyId, branchId, purchaseOrderId, id, productId], onDelete: Restrict)
+  product        Product                  @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict)
+  warehouse      InvexWarehouse           @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Restrict)
+  location       InvexLocation            @relation(fields: [companyId, branchId, warehouseId, locationId], references: [companyId, branchId, warehouseId, id], onDelete: Restrict)
+  barcode        InvexProductBarcode      @relation(fields: [companyId, branchId, productId, barcodeId], references: [companyId, branchId, productId, id], onDelete: Restrict)
+
+  @@unique([companyId, branchId, id])
+  @@index([companyId, branchId, receiptId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexDispatch {
+  id            String               @id @default(cuid())
+  companyId     String
+  branchId      String
+  warehouseId   String
+  reference     String
+  reason        String?
+  status        InvexDocumentStatus  @default(DRAFT)
+  createdById   String?
+  confirmedById String?
+  createdAt     DateTime             @default(now())
+  confirmedAt   DateTime?
+
+  branch      Branch             @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade)
+  warehouse   InvexWarehouse     @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Restrict)
+  items       InvexDispatchItem[]
+  createdBy   User?              @relation("InvexDispatchCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedBy User?              @relation("InvexDispatchConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, branchId, id, warehouseId])
+  @@unique([companyId, branchId, reference])
+  @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexDispatchItem {
+  id          String   @id @default(cuid())
+  companyId   String
+  branchId    String
+  dispatchId  String
+  productId   String
+  warehouseId String
+  locationId  String
+  barcodeId   String
+  scannedCode String
+  quantity    Decimal  @db.Decimal(14, 3)
+  createdAt   DateTime @default(now())
+
+  dispatch  InvexDispatch       @relation(fields: [companyId, branchId, dispatchId, warehouseId], references: [companyId, branchId, id, warehouseId], onDelete: Cascade)
+  product   Product             @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict)
+  warehouse InvexWarehouse      @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Restrict)
+  location  InvexLocation       @relation(fields: [companyId, branchId, warehouseId, locationId], references: [companyId, branchId, warehouseId, id], onDelete: Restrict)
+  barcode   InvexProductBarcode @relation(fields: [companyId, branchId, productId, barcodeId], references: [companyId, branchId, productId, id], onDelete: Restrict)
+
+  @@index([companyId, branchId, dispatchId])
+  @@index([companyId, branchId, productId])
+}
+
+model InvexBarcodeScanEvent {
+  id          String            @id @default(cuid())
+  companyId   String
+  branchId    String
+  barcodeId   String?
+  scannedCode String
+  context     InvexScanContext
+  source      InvexScanSource
+  result      InvexScanResult
+  scannedById String?
+  scannedAt   DateTime          @default(now())
+
+  branch   Branch              @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Cascade)
+  barcode  InvexProductBarcode? @relation(fields: [companyId, branchId, barcodeId], references: [companyId, branchId, id], onDelete: Restrict)
+  scannedBy User?              @relation("InvexBarcodeScanner", fields: [scannedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, branchId, scannedAt])
+  @@index([companyId, branchId, scannedCode])
+  @@index([companyId, branchId, barcodeId])
 }
 
 // Aumento porcentual de precios (Inventario → Aumentar precios): quién, cuándo, cuánto y los precios anteriores
