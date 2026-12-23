@@ -1,0 +1,218 @@
+import "server-only";
+import { cache } from "react";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { getPrisma } from "@/lib/db";
+import { withTenant } from "@/lib/tenant";
+
+export const SESSION_COOKIE_NAME = "session";
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+export type SessionPayload = {
+  uid: string;
+  cid: string;
+  companyName: string;
+  bid: string | null;
+  tv?: number;
+  lk?: boolean;
+  exp: number;
+};
+
+export type InvexSession = {
+  userId: string;
+  companyId: string;
+  companyName: string;
+  branchId: string | null;
+  branchName: string | null;
+  role: "GERENTE" | "VENDEDOR";
+  roleName: string | null;
+  isSuperAdmin: boolean;
+  featureEnabled: boolean;
+  isLocked: boolean;
+  hasInvex: boolean;
+};
+
+function authSecret(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error("AUTH_SECRET no está configurada para Invex.");
+  return secret;
+}
+
+function sign(data: string): string {
+  return createHmac("sha256", authSecret()).update(data).digest("base64url");
+}
+
+export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
+  const full: SessionPayload = {
+    ...payload,
+    exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000,
+  };
+  const data = Buffer.from(JSON.stringify(full)).toString("base64url");
+  return `${data}.${sign(data)}`;
+}
+
+export function verifySessionToken(token: string): SessionPayload | null {
+  const [data, signature] = token.split(".");
+  if (!data || !signature) return null;
+
+  try {
+    const expected = Buffer.from(sign(data));
+    const received = Buffer.from(signature);
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+
+    const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as Partial<SessionPayload>;
+    if (
+      typeof parsed.uid !== "string" ||
+      typeof parsed.cid !== "string" ||
+      typeof parsed.companyName !== "string" ||
+      !(typeof parsed.bid === "string" || parsed.bid === null) ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp < Date.now()
+    ) return null;
+
+    return parsed as SessionPayload;
+  } catch {
+    return null;
+  }
+}
+
+type BranchTicketPayload = { uid: string; cid: string; exp: number };
+
+export function signBranchTicket(uid: string, cid: string): string {
+  const data = Buffer.from(JSON.stringify({ uid, cid, exp: Date.now() + 5 * 60_000 })).toString("base64url");
+  return `${data}.${sign(data)}`;
+}
+
+export function verifyBranchTicket(ticket: string): BranchTicketPayload | null {
+  const [data, signature] = ticket.split(".");
+  if (!data || !signature) return null;
+  try {
+    const expected = Buffer.from(sign(data));
+    const received = Buffer.from(signature);
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+    const payload = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as Partial<BranchTicketPayload>;
+    if (
+      typeof payload.uid !== "string" ||
+      typeof payload.cid !== "string" ||
+      typeof payload.exp !== "number" ||
+      payload.exp < Date.now()
+    ) return null;
+    return payload as BranchTicketPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function setSessionCookie(payload: Omit<SessionPayload, "exp" | "tv"> & { tv?: number }) {
+  const user = await getPrisma().user.findFirst({
+    where: { id: payload.uid, companyId: payload.cid },
+    select: { tokenVersion: true },
+  });
+  if (!user) throw new Error("El perfil de acceso ya no está disponible.");
+
+  const token = signSessionToken({ ...payload, tv: payload.tv ?? user.tokenVersion });
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+}
+
+export async function clearSessionCookie() {
+  const cookieStore = await cookies();
+  cookieStore.delete(SESSION_COOKIE_NAME);
+}
+
+export const getSession = cache(async (): Promise<InvexSession | null> => {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) return null;
+  const payload = verifySessionToken(raw);
+  if (!payload) return null;
+
+  return withTenant(payload.cid, async (tx) => {
+    const user = await tx.user.findFirst({
+      where: { id: payload.uid, companyId: payload.cid, status: "ACTIVE" },
+      select: {
+        id: true,
+        companyId: true,
+        branchId: true,
+        status: true,
+        role: true,
+        roleId: true,
+        isSuperAdmin: true,
+        tokenVersion: true,
+      },
+    });
+    if (!user || (payload.tv ?? 0) !== user.tokenVersion) return null;
+
+    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, enabledFeatures: true } });
+    if (!company) return null;
+
+    const branchId = user.branchId ?? payload.bid;
+    const branch = branchId
+      ? await tx.branch.findFirst({ where: { id: branchId, companyId: user.companyId, isActive: true }, select: { id: true, name: true } })
+      : null;
+    if (branchId && !branch) return null;
+
+    const companyRole = user.roleId
+      ? await tx.companyRole.findFirst({
+          where: { id: user.roleId, companyId: user.companyId },
+          select: { name: true, permissions: true },
+        })
+      : null;
+    const roleName = companyRole?.name ?? null;
+    const hasInvexPermission = user.isSuperAdmin || (user.roleId
+      ? companyRole?.permissions.includes("invex") ?? false
+      : user.role === "GERENTE");
+
+    const featureEnabled = company.enabledFeatures.includes("invex");
+
+    return {
+      userId: user.id,
+      companyId: company.id,
+      companyName: company.name,
+      branchId: branch?.id ?? null,
+      branchName: branch?.name ?? null,
+      role: user.role,
+      roleName,
+      isSuperAdmin: user.isSuperAdmin,
+      featureEnabled,
+      isLocked: payload.lk === true,
+      hasInvex: featureEnabled && hasInvexPermission,
+    };
+  });
+});
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  try {
+    const [salt, hash] = stored.split(":");
+    if (!salt || !hash) return false;
+    const derived = scryptSync(password, salt, 64);
+    const expected = Buffer.from(hash, "hex");
+    return derived.length === expected.length && timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function computePinKey(companyId: string, pin: string): string {
+  return createHmac("sha256", authSecret()).update(`${companyId}:${pin}`).digest("hex");
+}
+
+export function pinProblem(pin: string): string | null {
+  if (!/^\d{4}$/.test(pin)) return "El PIN debe tener 4 números.";
+  if (/^(\d)\1+$/.test(pin)) return "El PIN no puede repetir el mismo número.";
+  if ("01234567890123456789".includes(pin) || "98765432109876543210".includes(pin)) {
+    return "El PIN no puede ser una secuencia.";
+  }
+  return null;
+}

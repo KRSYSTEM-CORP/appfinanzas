@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum Role {
+  GERENTE
+  VENDEDOR
+}
+
+// Read-only Invex client for the existing KR POS schema. Keep table and field
+// names aligned with ../../prisma/schema.prisma; Invex does not own migrations.
+model Company {
+  id              String   @id
+  name            String
+  enabledFeatures String[] @default([])
+}
+
+model Branch {
+  id        String   @id
+  companyId String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+model CompanyRole {
+  id          String   @id
+  companyId   String
+  name        String
+  permissions String[] @default([])
+
+  @@index([companyId])
+}
+
+model User {
+  id           String     @id
+  email        String     @unique
+  passwordHash String?
+  pinHash      String?
+  pinKey       String?
+  tokenVersion Int        @default(0)
+  companyId    String
+  branchId     String?
+  status       UserStatus @default(ACTIVE)
+  isSuperAdmin Boolean    @default(false)
+  firstName    String?
+  lastName     String?
+  photoDataUrl String?    @db.Text
+  role         Role       @default(GERENTE)
+  roleId       String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([companyId, pinKey])
+  @@index([companyId])
+  @@index([branchId])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+model Product {
+  id                String   @id
+  name              String
+  sku               String?
+  category          String?
+  stock             Decimal  @default(0) @db.Decimal(14, 3)
+  lowStockThreshold Decimal  @default(5) @db.Decimal(14, 3)
+  trackStock        Boolean  @default(true)
+  unit              String   @default("unidad")
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  companyId         String
+  branchId          String
+
+  @@index([companyId, isActive])
+  @@index([branchId, isActive])
+}
