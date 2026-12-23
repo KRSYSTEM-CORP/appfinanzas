@@ -1,4 +1,4 @@
-// Permisos de la preview (12) y roles por defecto. Un rol con permisos editables vive en
+// Permisos de módulos y roles por defecto. Un rol con permisos editables vive en
 // CompanyRole; los usuarios sin rol conservan el comportamiento anterior.
 
 export const PERMISSIONS = [

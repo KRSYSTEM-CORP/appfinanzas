@@ -20,6 +20,7 @@ export type SessionPayload = {
 
 export type InvexSession = {
   userId: string;
+  displayName: string;
   companyId: string;
   companyName: string;
   branchId: string | null;
@@ -147,6 +148,9 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
         roleId: true,
         isSuperAdmin: true,
         tokenVersion: true,
+        firstName: true,
+        lastName: true,
+        email: true,
       },
     });
     if (!user || (payload.tv ?? 0) !== user.tokenVersion) return null;
@@ -182,6 +186,7 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
 
     return {
       userId: user.id,
+      displayName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
       companyId: company.id,
       companyName: company.name,
       branchId: branch?.id ?? null,

@@ -23,15 +23,21 @@ export function DispatchScanPanel({ dispatchId, locations }: { dispatchId: strin
     setError("");
     setMessage("");
     startTransition(async () => {
-      const result = await recordBarcodeScan({ code, source, context: "DISPATCH" });
-      if (!result.ok || !result.product) {
-        setScanned(null);
-        setUnknownCode(code);
-        return;
+      try {
+        const result = await recordBarcodeScan({ code, source, context: "DISPATCH" });
+        if (!result.ok) {
+          if (result.kind === "UNKNOWN") {
+            setScanned(null);
+            setUnknownCode(code);
+          } else setError(result.error);
+          return;
+        }
+        setUnknownCode("");
+        setPackageCount("1");
+        setScanned({ code, product: result.product });
+      } catch {
+        setError("No se pudo consultar el código. Revisa la conexión e intenta otra vez.");
       }
-      setUnknownCode("");
-      setPackageCount("1");
-      setScanned({ code, product: result.product });
     });
   }
 
@@ -39,15 +45,19 @@ export function DispatchScanPanel({ dispatchId, locations }: { dispatchId: strin
     if (!scanned) return;
     setError("");
     startTransition(async () => {
-      const result = await addDispatchScan({ dispatchId, code: scanned.code, packageCount, locationId });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await addDispatchScan({ dispatchId, code: scanned.code, packageCount, locationId });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        const total = Number(packageCount || 0) * scanned.product.unitFactor;
+        setMessage(`${scanned.product.name}: ${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(total)} ${scanned.product.unit} agregados a la salida.`);
+        setScanned(null);
+        router.refresh();
+      } catch {
+        setError("No se pudo guardar el producto. Revisa la conexión e intenta otra vez.");
       }
-      const total = Number(packageCount || 0) * scanned.product.unitFactor;
-      setMessage(`${scanned.product.name}: ${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(total)} ${scanned.product.unit} agregados a la salida.`);
-      setScanned(null);
-      router.refresh();
     });
   }
 

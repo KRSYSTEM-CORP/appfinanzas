@@ -28,12 +28,16 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
       data.append("quantity", line.quantity);
     });
     startTransition(async () => {
-      const result = await createPurchaseOrder(data);
-      if (result.ok && result.id) {
-        router.push(`/ordenes/${result.id}`);
-        router.refresh();
-      } else if (!result.ok) setError(result.error);
-      else setError("La orden se guardó, pero no se pudo abrir su detalle.");
+      try {
+        const result = await createPurchaseOrder(data);
+        if (result.ok && result.id) {
+          router.push(`/ordenes/${result.id}`);
+          router.refresh();
+        } else if (!result.ok) setError(result.error);
+        else setError("La orden se guardó, pero no se pudo abrir su detalle.");
+      } catch {
+        setError("No se pudo guardar la orden. Revisa la conexión e intenta otra vez.");
+      }
     });
   }
 

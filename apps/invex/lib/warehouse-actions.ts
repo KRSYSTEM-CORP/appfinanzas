@@ -10,6 +10,9 @@ import { withTenant } from "@/lib/tenant";
 type ActionResult = { ok: true; id?: string; code?: string } | { ok: false; error: string };
 type ScanSource = "CAMERA" | "SCANNER";
 type ScanContext = "RECEIVING" | "DISPATCH" | "LOOKUP";
+type BarcodeScanResult =
+  | { ok: true; product: { id: string; name: string; sku: string | null; unit: string; barcodeId: string; unitFactor: number; packageLabel: string } }
+  | { ok: false; kind: "UNKNOWN" | "ERROR"; error: string };
 
 const decimalPlaces = 3;
 const milli = 10 ** decimalPlaces;
@@ -258,7 +261,7 @@ export async function createInternalBarcode(input: {
     const barcodeId = await withTenant(session.companyId, async (tx) => {
       const actor = await activeActor(tx, session);
       const product = await tx.product.findFirst({
-        where: { id: input.productId, companyId: session.companyId, branchId, isActive: true },
+        where: { id: input.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
         select: { id: true },
       });
       if (!product) throw new Error("El producto no existe o pertenece a otra sucursal.");
@@ -296,45 +299,49 @@ export async function recordBarcodeScan(input: {
   code: string;
   context: ScanContext;
   source: ScanSource;
-}): Promise<ActionResult & { product?: { id: string; name: string; sku: string | null; unit: string; barcodeId: string; unitFactor: number; packageLabel: string } }> {
-  const session = await requireInvexSession();
+}): Promise<BarcodeScanResult> {
+  const session = input.context === "RECEIVING" ? await requireInvexAdmin() : await requireInvexSession();
   const branchId = branchIdOrThrow(session.branchId);
   const code = input.code.trim().slice(0, 128);
   if (!code || !["RECEIVING", "DISPATCH", "LOOKUP"].includes(input.context) || !["CAMERA", "SCANNER"].includes(input.source)) {
-    return { ok: false, error: "El código escaneado no es válido." };
+    return { ok: false, kind: "ERROR", error: "El código escaneado no es válido." };
   }
-  return withTenant(session.companyId, async (tx) => {
-    const barcode = await tx.invexProductBarcode.findFirst({
-      where: { companyId: session.companyId, branchId, barcode: code },
-      select: { id: true, productId: true, unitFactor: true, packageLabel: true, isActive: true },
+  try {
+    return await withTenant(session.companyId, async (tx) => {
+      const barcode = await tx.invexProductBarcode.findFirst({
+        where: { companyId: session.companyId, branchId, barcode: code },
+        select: { id: true, productId: true, unitFactor: true, packageLabel: true, isActive: true },
+      });
+      const product = barcode?.isActive ? await tx.product.findFirst({
+        where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
+        select: { id: true, name: true, sku: true, unit: true },
+      }) : null;
+      await tx.invexBarcodeScanEvent.create({
+        data: {
+          companyId: session.companyId,
+          branchId,
+          barcodeId: barcode?.isActive ? barcode.id : null,
+          scannedCode: code,
+          context: input.context,
+          source: input.source,
+          result: product ? "MATCHED" : barcode ? "INACTIVE" : "UNMATCHED",
+          scannedById: session.userId,
+        },
+      });
+      if (!barcode || !barcode.isActive || !product) return { ok: false, kind: "UNKNOWN", error: "Producto sin código de barra registrado." };
+      return {
+        ok: true,
+        product: {
+          ...product,
+          barcodeId: barcode.id,
+          unitFactor: Number(barcode.unitFactor),
+          packageLabel: barcode.packageLabel,
+        },
+      };
     });
-    const product = barcode?.isActive ? await tx.product.findFirst({
-      where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-      select: { id: true, name: true, sku: true, unit: true },
-    }) : null;
-    await tx.invexBarcodeScanEvent.create({
-      data: {
-        companyId: session.companyId,
-        branchId,
-        barcodeId: barcode?.isActive ? barcode.id : null,
-        scannedCode: code,
-        context: input.context,
-        source: input.source,
-        result: product ? "MATCHED" : barcode ? "INACTIVE" : "UNMATCHED",
-        scannedById: session.userId,
-      },
-    });
-    if (!barcode || !barcode.isActive || !product) return { ok: false, error: "Producto sin código de barra registrado." };
-    return {
-      ok: true,
-      product: {
-        ...product,
-        barcodeId: barcode.id,
-        unitFactor: Number(barcode.unitFactor),
-        packageLabel: barcode.packageLabel,
-      },
-    };
-  });
+  } catch {
+    return { ok: false, kind: "ERROR", error: "No se pudo consultar el código. Revisa la conexión e intenta otra vez." };
+  }
 }
 
 export async function createReceipt(input: { purchaseOrderId: string; warehouseId?: string }): Promise<ActionResult> {
@@ -581,6 +588,28 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
   }
 }
 
+export async function removeReceiptItem(receiptId: string, itemId: string): Promise<ActionResult> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  try {
+    await withTenant(session.companyId, async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "InvexReceipt"
+        WHERE "id" = ${receiptId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
+        FOR UPDATE
+      `;
+      const receipt = await tx.invexReceipt.findFirst({ where: { id: receiptId, companyId: session.companyId, branchId, status: "DRAFT" }, select: { id: true } });
+      if (!receipt) throw new Error("La recepción ya fue confirmada o no está disponible.");
+      const deleted = await tx.invexReceiptItem.deleteMany({ where: { id: itemId, companyId: session.companyId, branchId, receiptId } });
+      if (deleted.count !== 1) throw new Error("No encontramos esa línea de recepción.");
+    });
+    revalidatePath(`/recepciones/${receiptId}`);
+    return { ok: true, id: itemId };
+  } catch (error) {
+    return { ok: false, error: friendlyError(error) };
+  }
+}
+
 export async function createDispatch(input: { warehouseId?: string; reason?: string }): Promise<ActionResult> {
   const session = await requireInvexSession();
   const branchId = branchIdOrThrow(session.branchId);
@@ -788,6 +817,28 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
     revalidatePath(`/salidas/${dispatchId}`);
     revalidatePath("/reportes");
     return { ok: true, id: dispatchId };
+  } catch (error) {
+    return { ok: false, error: friendlyError(error) };
+  }
+}
+
+export async function removeDispatchItem(dispatchId: string, itemId: string): Promise<ActionResult> {
+  const session = await requireInvexSession();
+  const branchId = branchIdOrThrow(session.branchId);
+  try {
+    await withTenant(session.companyId, async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "InvexDispatch"
+        WHERE "id" = ${dispatchId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
+        FOR UPDATE
+      `;
+      const dispatch = await tx.invexDispatch.findFirst({ where: { id: dispatchId, companyId: session.companyId, branchId, status: "DRAFT" }, select: { id: true } });
+      if (!dispatch) throw new Error("La salida ya fue confirmada o no está disponible.");
+      const deleted = await tx.invexDispatchItem.deleteMany({ where: { id: itemId, companyId: session.companyId, branchId, dispatchId } });
+      if (deleted.count !== 1) throw new Error("No encontramos esa línea de salida.");
+    });
+    revalidatePath(`/salidas/${dispatchId}`);
+    return { ok: true, id: itemId };
   } catch (error) {
     return { ok: false, error: friendlyError(error) };
   }

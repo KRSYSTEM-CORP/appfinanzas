@@ -37,23 +37,27 @@ export function BarcodeGenerator({
     setError("");
     setSuccess("");
     startTransition(async () => {
-      const result = await createInternalBarcode({
-        productId: product.id,
-        barcode: code.trim() || undefined,
-        packageLabel,
-        unitFactor,
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await createInternalBarcode({
+          productId: product.id,
+          barcode: code.trim() || undefined,
+          packageLabel,
+          unitFactor,
+        });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        const finalCode = result.code ?? code.trim();
+        setCreatedCode(finalCode);
+        setCode("");
+        setPackageLabel("unidad");
+        setUnitFactor("1");
+        setSuccess("Código registrado. Ya puedes imprimir la etiqueta o volver a la recepción.");
+        router.refresh();
+      } catch {
+        setError("No se pudo guardar el código. Revisa la conexión e intenta otra vez.");
       }
-      const finalCode = result.code ?? code.trim();
-      setCreatedCode(finalCode);
-      setCode("");
-      setPackageLabel("unidad");
-      setUnitFactor("1");
-      setSuccess("Código registrado. Ya puedes imprimir la etiqueta o volver a la recepción.");
-      router.refresh();
     });
   }
 

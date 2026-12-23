@@ -25,14 +25,17 @@ export default async function PurchaseOrdersPage() {
         where: { companyId: session.companyId, branchId },
         orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
         take: 100,
-        select: { id: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, createdAt: true },
+        select: { id: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, createdAt: true, createdById: true },
       }),
     ]);
     const items = orders.length ? await tx.invexPurchaseOrderItem.findMany({
       where: { companyId: session.companyId, branchId, purchaseOrderId: { in: orders.map((order) => order.id) } },
       select: { purchaseOrderId: true, quantityOrdered: true },
     }) : [];
-    return { products, orders: orders.map((order) => ({ ...order, itemCount: items.filter((item) => item.purchaseOrderId === order.id).length, totalUnits: items.filter((item) => item.purchaseOrderId === order.id).reduce((sum, item) => sum + Number(item.quantityOrdered), 0) })) };
+    const userIds = [...new Set(orders.flatMap((order) => order.createdById ? [order.createdById] : []))];
+    const users = userIds.length ? await tx.user.findMany({ where: { id: { in: userIds }, companyId: session.companyId }, select: { id: true, firstName: true, lastName: true, email: true } }) : [];
+    const userMap = new Map(users.map((user) => [user.id, [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email]));
+    return { products, orders: orders.map((order) => ({ ...order, creator: order.createdById ? userMap.get(order.createdById) ?? "Perfil archivado" : "Perfil archivado", itemCount: items.filter((item) => item.purchaseOrderId === order.id).length, totalUnits: items.filter((item) => item.purchaseOrderId === order.id).reduce((sum, item) => sum + Number(item.quantityOrdered), 0) })) };
   });
 
   return (
@@ -41,8 +44,8 @@ export default async function PurchaseOrdersPage() {
 
       <section id="nueva-orden" className="mt-6 scroll-mt-32 rounded-[22px] border border-line bg-surface p-4 sm:p-5"><div className="mb-4 flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><Plus className="size-4" /></span><div><h2 className="text-sm font-semibold">Registrar compra</h2><p className="mt-0.5 text-[10px] text-ink-muted">Solo para historial y preparación de recepción.</p></div></div><PurchaseOrderForm products={data.products} /></section>
 
-      <section className="mt-7 overflow-hidden rounded-[22px] border border-line bg-surface"><div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Órdenes recientes</h2><p className="mt-1 text-[11px] text-ink-muted">{data.orders.length} órdenes en esta vista</p></div><ClipboardList className="size-4 text-ink-muted" /></div>
-        {data.orders.length === 0 ? <div className="px-5 py-12 text-center"><p className="text-sm font-semibold">Aún no hay órdenes de compra</p><p className="mt-1 text-xs text-ink-muted">Registra una compra para crear su historial y preparar la entrada al almacén.</p></div> : <div className="divide-y divide-line">{data.orders.map((order) => <article key={order.id} className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5"><div className="min-w-0"><p className="text-xs font-semibold">{order.orderNumber}<span className="mx-2 font-normal text-ink-muted">·</span>{date(order.orderDate)}</p><p className="mt-1 truncate text-[11px] text-ink-muted">{order.supplierName}{order.invoiceReference ? ` · Factura ${order.invoiceReference}` : ""}</p><p className="mt-1 text-[10px] text-ink-muted">{order.itemCount} líneas · {quantity(order.totalUnits)} unidades</p></div><Link href={`/ordenes/${order.id}`} aria-label={`Ver orden ${order.orderNumber}`} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line text-ink-muted hover:bg-surface-soft hover:text-brand"><ArrowUpRight className="size-4" /></Link></article>)}</div>}
+        <section className="mt-7 overflow-hidden rounded-[22px] border border-line bg-surface"><div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Órdenes recientes</h2><p className="mt-1 text-[11px] text-ink-muted">{data.orders.length} órdenes en esta vista</p></div><ClipboardList className="size-4 text-ink-muted" /></div>
+        {data.orders.length === 0 ? <div className="px-5 py-12 text-center"><p className="text-sm font-semibold">Aún no hay órdenes de compra</p><p className="mt-1 text-xs text-ink-muted">Registra una compra para crear su historial y preparar la entrada al almacén.</p></div> : <div className="divide-y divide-line">{data.orders.map((order) => <article key={order.id} className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5"><div className="min-w-0"><p className="text-xs font-semibold">{order.orderNumber}<span className="mx-2 font-normal text-ink-muted">·</span>{date(order.orderDate)}</p><p className="mt-1 truncate text-[11px] text-ink-muted">{order.supplierName}{order.invoiceReference ? ` · Factura ${order.invoiceReference}` : ""}</p><p className="mt-1 text-[10px] text-ink-muted">{order.itemCount} líneas · {quantity(order.totalUnits)} unidades · Registró {order.creator}</p></div><Link href={`/ordenes/${order.id}`} aria-label={`Ver orden ${order.orderNumber}`} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line text-ink-muted hover:bg-surface-soft hover:text-brand"><ArrowUpRight className="size-4" /></Link></article>)}</div>}
       </section>
     </AppShell>
   );

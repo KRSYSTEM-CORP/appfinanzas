@@ -18,22 +18,23 @@ export default async function PurchaseOrderDetailPage({ params }: { params: Prom
   const data = await withTenant(session.companyId, async (tx) => {
     const order = await tx.invexPurchaseOrder.findFirst({
       where: { id, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
-      select: { id: true, branchId: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, notes: true, createdAt: true },
+      select: { id: true, branchId: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, notes: true, createdAt: true, createdById: true },
     });
     if (!order) return null;
-    const [items, attachments, receipts] = await Promise.all([
+    const [items, attachments, receipts, creator] = await Promise.all([
       tx.invexPurchaseOrderItem.findMany({ where: { companyId: session.companyId, branchId: order.branchId, purchaseOrderId: order.id }, orderBy: { createdAt: "asc" }, select: { id: true, productId: true, productName: true, sku: true, quantityOrdered: true } }),
       tx.invexPurchaseOrderAttachment.findMany({ where: { companyId: session.companyId, branchId: order.branchId, purchaseOrderId: order.id }, orderBy: { createdAt: "desc" }, select: { id: true, objectKey: true, contentType: true, sizeBytes: true, createdAt: true } }),
       tx.invexReceipt.findMany({ where: { companyId: session.companyId, branchId: order.branchId, purchaseOrderId: order.id }, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true, createdAt: true, confirmedAt: true } }),
+      order.createdById ? tx.user.findFirst({ where: { id: order.createdById, companyId: session.companyId }, select: { firstName: true, lastName: true, email: true } }) : Promise.resolve(null),
     ]);
-    return { ...order, items, attachments, receipts };
+    return { ...order, creator: creator ? [creator.firstName, creator.lastName].filter(Boolean).join(" ") || creator.email : "Perfil archivado", items, attachments, receipts };
   });
   if (!data) return <AppShell session={session} active="/ordenes"><Link href="/ordenes" className="text-xs text-brand">Volver a órdenes</Link><h1 className="mt-4 text-xl font-semibold">No encontramos esta orden</h1></AppShell>;
 
   return (
     <AppShell session={session} active="/ordenes">
       <Link href="/ordenes" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-brand"><ArrowLeft className="size-3.5" />Órdenes de compra</Link>
-      <section className="mt-4 flex flex-col justify-between gap-4 rounded-[22px] border border-line bg-surface p-4 sm:flex-row sm:items-start sm:p-5"><div><p className="text-xs font-medium text-ink-muted">{data.supplierName}</p><h1 className="mt-1 text-[26px] font-semibold tracking-tight">{data.orderNumber}</h1><p className="mt-2 text-xs text-ink-muted">Compra registrada el {date(data.orderDate)}{data.invoiceReference ? ` · Factura ${data.invoiceReference}` : ""}</p>{data.notes && <p className="mt-3 max-w-2xl text-xs leading-5 text-ink-muted">{data.notes}</p>}</div><CreateReceiptButton purchaseOrderId={data.id} /></section>
+      <section className="mt-4 flex flex-col justify-between gap-4 rounded-[22px] border border-line bg-surface p-4 sm:flex-row sm:items-start sm:p-5"><div><p className="text-xs font-medium text-ink-muted">{data.supplierName}</p><h1 className="mt-1 text-[26px] font-semibold tracking-tight">{data.orderNumber}</h1><p className="mt-2 text-xs text-ink-muted">Compra registrada el {date(data.orderDate)} por {data.creator}{data.invoiceReference ? ` · Factura ${data.invoiceReference}` : ""}</p>{data.notes && <p className="mt-3 max-w-2xl text-xs leading-5 text-ink-muted">{data.notes}</p>}</div><CreateReceiptButton purchaseOrderId={data.id} /></section>
 
       <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface"><div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><PackageCheck className="size-4" /></span><div><h2 className="text-sm font-semibold">Productos de la orden</h2><p className="mt-0.5 text-[10px] text-ink-muted">Cantidades expresadas en unidades de producto</p></div></div>{data.items.length === 0 ? <p className="px-5 py-8 text-xs text-ink-muted">Esta orden no tiene productos.</p> : <div className="divide-y divide-line">{data.items.map((item) => <article key={item.id} className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{item.productName}</p><p className="mt-1 text-[10px] text-ink-muted">{item.sku ?? "Sin SKU"}</p></div><p className="tabular shrink-0 text-sm font-semibold">{quantity(Number(item.quantityOrdered))}</p></article>)}</div>}</section>
 

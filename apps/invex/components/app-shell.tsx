@@ -53,7 +53,7 @@ export function AppShell({ session, active, children }: { session: InvexSession;
           </nav>
           <div className="flex shrink-0 items-center gap-2.5">
             <div className="hidden text-right sm:block">
-              <p className="max-w-[170px] truncate text-xs font-semibold">{profile}</p>
+              <p className="max-w-[170px] truncate text-xs font-semibold">{session.displayName}</p>
               <p className="mt-0.5 text-[10px] text-ink-muted">{profile}</p>
             </div>
             <form action={logout}>
