@@ -66,6 +66,7 @@ afterAll(async () => {
   const purchases = await owner.purchaseItem.findMany({ where: { productId: { in: ids } }, select: { purchaseId: true } });
   await owner.purchase.deleteMany({ where: { id: { in: [...new Set(purchases.map((p) => p.purchaseId))] } } });
   await owner.stockMovement.deleteMany({ where: { productId: { in: ids } } });
+  await owner.invexInventoryLevel.deleteMany({ where: { companyId: ctx.companyId, branchId: ctx.branchId, productId: { in: ids } } });
   await owner.product.deleteMany({ where: { id: { in: ids } } });
 });
 

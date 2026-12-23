@@ -55,7 +55,9 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.runtime.outputs.url }}
           DIRECT_URL: ${{ steps.branch.outputs.db_url }}
-        run: npm run test:integration
+        # Integration suites share the seeded PRUEBA1 company and intentionally
+        # exercise global stock/currency state, so test files must not race.
+        run: npm run test:integration -- --no-file-parallelism
 
       - name: Borrar la copia temporal
         if: always()
