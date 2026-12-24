@@ -41,7 +41,7 @@ export default async function PurchaseOrdersPage() {
 
   return (
     <AppShell session={session} active="/ordenes">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-medium text-ink-muted">Historial de compras</p><h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Órdenes de compra</h1><p className="mt-1.5 text-sm text-ink-muted">Registra qué se compró y cuándo. El almacén cambia al confirmar la entrada.</p></div><a href="#nueva-orden" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold hover:bg-surface-soft"><Plus className="size-4" />Nueva orden</a></div>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h1 className="invex-page-title">Órdenes de compra</h1></div><a href="#nueva-orden" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold hover:bg-surface-soft"><Plus className="size-4" />Nueva orden</a></div>
 
       <section id="nueva-orden" className="mt-6 scroll-mt-32 rounded-[22px] border border-line bg-surface p-4 sm:p-5"><div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><Plus className="size-4" /></span><div><h2 className="text-sm font-semibold">Registrar compra</h2><p className="mt-0.5 text-[10px] text-ink-muted">Solo para historial y preparación de recepción.</p></div></div><ProductCreateDialog /></div><PurchaseOrderForm products={data.products} /></section>
 

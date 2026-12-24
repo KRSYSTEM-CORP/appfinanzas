@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 
 const number = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
 
-export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string; filtro?: string }> }) {
   const session = await requireInvexWarehouse();
-  const { q = "" } = await searchParams;
+  const { q = "", filtro } = await searchParams;
+  const lowOnly = filtro === "bajo";
   const query = q.trim().slice(0, 100);
   const branchId = session.branchId;
   const data = await withTenant(session.companyId, async (tx) => {
@@ -21,6 +22,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         branchId,
         isActive: true,
         trackStock: true,
+        ...(lowOnly ? { stock: { lte: tx.product.fields.lowStockThreshold } } : {}),
         ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }] } : {}),
       },
       orderBy: { name: "asc" },
@@ -65,11 +67,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell session={session} active="/inventario">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-medium text-ink-muted">{session.branchName}</p><h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Almacén</h1><p className="mt-1.5 max-w-xl text-sm text-ink-muted">Existencias actuales por producto, almacén y ubicación.</p></div>
+        <div><h1 className="invex-page-title">Almacén</h1></div>
         <Link href="/salidas" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep"><Truck className="size-4" />Preparar salida</Link>
       </section>
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-3">
+      <section className="invex-stagger mt-6 grid gap-3 sm:grid-cols-3">
         <Metric label="Productos en almacén" value={number(data.products.length)} tone="brand" />
         <Metric label="Por debajo del mínimo" value={number(lowCount)} tone="amber" />
         <Metric label="Ubicaciones activas" value={number(data.locationCount)} tone="green" />
@@ -78,7 +80,17 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       <section className="mt-6 overflow-hidden rounded-[22px] border border-line bg-surface">
         <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div><h2 className="text-sm font-semibold">Existencias</h2><p className="mt-1 text-[11px] text-ink-muted">{data.warehouses.length} {data.warehouses.length === 1 ? "almacén activo" : "almacenes activos"}</p></div>
-          <form action="/inventario" className="flex gap-2"><label className="relative min-w-0 flex-1"><span className="sr-only">Buscar producto</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" /><input name="q" defaultValue={query} placeholder="Buscar producto o código" className="h-10 w-full min-w-[190px] rounded-xl border border-line bg-surface pl-9 pr-3 text-xs outline-none focus:border-brand" /></label><button className="h-10 rounded-xl border border-line px-3 text-xs font-semibold hover:bg-surface-soft">Buscar</button></form>
+          <form action="/inventario" className="flex gap-2">{lowOnly && <input type="hidden" name="filtro" value="bajo" />}<label className="relative min-w-0 flex-1"><span className="sr-only">Buscar producto</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" /><input name="q" defaultValue={query} placeholder="Buscar producto o código" className="h-10 w-full min-w-[190px] rounded-xl border border-line bg-surface pl-9 pr-3 text-xs outline-none focus:border-brand" /></label><button className="h-10 rounded-xl border border-line px-3 text-xs font-semibold hover:bg-surface-soft">Buscar</button></form>
+        </div>
+        <div className="flex gap-2 border-b border-line px-4 py-3 sm:px-5">
+          {[[false, "Todos"], [true, "Bajo mínimo"]].map(([low, label]) => {
+            const params = new URLSearchParams();
+            if (query) params.set("q", query);
+            if (low) params.set("filtro", "bajo");
+            const href = "/inventario" + (params.size ? "?" + params.toString() : "");
+            return <Link key={String(low)} href={href} aria-current={low === lowOnly ? "true" : undefined}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${low === lowOnly ? "bg-brand text-white" : "bg-surface-soft text-ink-muted"}`}>{label}</Link>;
+          })}
         </div>
         {data.products.length === 0 ? <div className="px-5 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-surface-soft text-ink-muted"><Boxes className="size-5" /></span><h3 className="mt-3 text-sm font-semibold">No encontramos productos</h3><p className="mt-1 text-xs text-ink-muted">Ajusta la búsqueda o registra productos propios de Invex.</p></div> : <>
           <div className="divide-y divide-line sm:hidden">{data.products.map((product) => <article key={product.id} className="px-4 py-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{product.name}</h3><p className="mt-1 truncate text-[11px] text-ink-muted">{product.sku ?? "Sin código"}{product.category ? ` · ${product.category}` : ""}</p></div><Badge low={product.stock <= product.lowStockThreshold} /></div><p className="tabular mt-3 text-lg font-semibold">{number(product.stock)} <span className="text-xs font-normal text-ink-muted">{product.unit}</span></p><p className="mt-1 text-[10px] text-ink-muted">Mínimo: {number(product.lowStockThreshold)} {product.unit}</p>{product.levels.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{product.levels.map((level, index) => <span key={`${level.warehouseId}-${index}`} className="rounded-lg bg-surface-soft px-2 py-1 text-[10px] text-ink-muted">{level.warehouseName} / {level.locationCode}: <strong className="text-ink">{number(level.quantity)}</strong></span>)}</div>}</article>)}</div>

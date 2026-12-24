@@ -126,6 +126,7 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
       });
       return created;
     });
+    revalidatePath("/");
     revalidatePath("/inventario");
     revalidatePath("/ordenes");
     revalidatePath("/codigos");

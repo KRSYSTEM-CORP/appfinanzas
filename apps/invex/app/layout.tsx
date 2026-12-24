@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,9 +15,10 @@ export const viewport: Viewport = {
   themeColor: "#f5f7fa",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const theme = (await cookies()).get("invex_theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="es">
+    <html lang="es" data-theme={theme} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );
