@@ -96,7 +96,7 @@ model Company {
   roles               CompanyRole[]
   users               User[]
   products            Product[]
-  registrationRequest RegistrationRequest?
+  registrationRequests RegistrationRequest[]
   approvalAudits      InvexApprovalAudit[]
 
   @@index([approvalStatus, createdAt])
@@ -201,7 +201,7 @@ model RegistrationRequest {
   resendAt        DateTime?
   status          InvexApprovalStatus @default(PENDING)
   verifiedAt      DateTime?
-  companyId       String?             @unique
+  companyId       String?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
@@ -211,6 +211,13 @@ model RegistrationRequest {
   @@unique([email], where: { status: "PENDING" })
   @@index([email, createdAt])
   @@index([status, createdAt])
+}
+
+// One-time bootstrap markers for controlled imports from the legacy KR POS
+// database. Application roles intentionally receive no access to this table.
+model InvexDataMigration {
+  key         String   @id
+  completedAt DateTime @default(now())
 }
 
 model InvexApprovalAudit {

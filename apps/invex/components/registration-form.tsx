@@ -141,6 +141,7 @@ export function RegistrationForm() {
         ¿Ya tienes una cuenta? <Link href="/login" className="font-medium text-brand underline underline-offset-4">Inicia sesión</Link>
       </p>
       <p className="text-center text-[10px] leading-4 text-ink-muted">Al registrarte, tu acceso queda pendiente de aprobación por un administrador de KR System.</p>
+      <p className="text-center text-[10px] leading-4 text-ink-muted">Si tu empresa ya usaba Invex, regístrate con el mismo correo para reclamar tu acceso.</p>
     </form>
   );
 }
