@@ -4,16 +4,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { BarcodeCapture, type BarcodeScanSource } from "@/components/barcode-capture";
-import { addReceiptScan, recordBarcodeScan } from "@/lib/warehouse-actions";
+import { addManualReceiptScan, addReceiptScan, recordBarcodeScan, searchManualReceiptProducts } from "@/lib/warehouse-actions";
 
 type ProductChoice = { id: string; name: string; sku: string | null; unit: string };
 type ScannedProduct = ProductChoice & { barcodeId: string; unitFactor: number; packageLabel: string };
 
-export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; products: ProductChoice[] }) {
+export function ReceiptScanPanel({ receiptId, products, mode = "purchase", initialCode = "" }: {
+  receiptId: string; products: ProductChoice[]; mode?: "purchase" | "manual"; initialCode?: string;
+}) {
   const router = useRouter();
   const operation = useRef<string | null>(null);
+  const [suggestedCode, setSuggestedCode] = useState(initialCode);
   const [scanned, setScanned] = useState<{ code: string; product: ScannedProduct } | null>(null);
   const [unknownCode, setUnknownCode] = useState("");
+  const [missingCode, setMissingCode] = useState(false);
+  const [search, setSearch] = useState("");
+  const [searchResults, setSearchResults] = useState<ProductChoice[] | null>(null);
+  const [searchError, setSearchError] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [packageCount, setPackageCount] = useState("1");
   const [batchNumber, setBatchNumber] = useState("");
@@ -25,6 +32,7 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
   function onScan(code: string, source: BarcodeScanSource) {
     setError("");
     setMessage("");
+    setSuggestedCode("");
     startTransition(async () => {
       try {
         const result = await recordBarcodeScan({ code, source, context: "RECEIVING" });
@@ -51,7 +59,8 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
     setError("");
     startTransition(async () => {
       try {
-        const result = await addReceiptScan({ operationId: operation.current ??= crypto.randomUUID(), receiptId, code: scanned.code, packageCount, batchNumber, expirationDate });
+        const save = mode === "manual" ? addManualReceiptScan : addReceiptScan;
+        const result = await save({ operationId: operation.current ??= crypto.randomUUID(), receiptId, code: scanned.code, packageCount, batchNumber, expirationDate });
         if (!result.ok) {
           setError(result.error);
           return;
@@ -67,13 +76,27 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
     });
   }
 
-  const barcodeHref = unknownCode && selectedProductId
-    ? `/codigos?producto=${encodeURIComponent(selectedProductId)}&codigo=${encodeURIComponent(unknownCode)}&returnTo=${encodeURIComponent(`/recepciones/${receiptId}`)}`
+  function findProduct() {
+    setSearchError("");
+    startTransition(async () => {
+      try {
+        const result = await searchManualReceiptProducts(search);
+        if (!result.ok) { setSearchError(result.error); return; }
+        setSearchResults(result.products);
+        setSelectedProductId("");
+      } catch { setSearchError("No se pudo buscar el producto."); }
+    });
+  }
+
+  const barcodeHref = selectedProductId
+    ? `/codigos?producto=${encodeURIComponent(selectedProductId)}${unknownCode ? `&codigo=${encodeURIComponent(unknownCode)}` : ""}&returnTo=${encodeURIComponent(mode === "manual" ? `/entradas-sin-orden/${receiptId}` : `/recepciones/${receiptId}`)}`
     : "#";
 
   return (
     <div className="space-y-3">
-      <BarcodeCapture label="Escanea los productos que llegaron" onScan={onScan} disabled={pending || Boolean(scanned) || Boolean(unknownCode)} />
+      {suggestedCode && <button type="button" disabled={pending} onClick={() => onScan(suggestedCode, "SCANNER")} className="w-full rounded-xl border border-brand/20 bg-brand/5 px-4 py-3 text-left text-xs font-semibold text-brand">Consultar código seleccionado · {suggestedCode}</button>}
+      <BarcodeCapture label="Escanea los productos que llegaron" onScan={onScan} disabled={pending || Boolean(scanned) || Boolean(unknownCode) || missingCode} />
+      {mode === "manual" && <button type="button" onClick={() => setMissingCode(true)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-brand hover:bg-brand/5">Producto sin código de barras</button>}
       {message && <p role="status" className="rounded-xl border border-green/20 bg-green/5 px-3 py-2.5 text-xs text-green">{message}</p>}
       {error && !scanned && <p role="alert" className="rounded-xl border border-red/20 bg-red/5 px-3 py-2.5 text-xs text-red">{error}</p>}
 
@@ -90,12 +113,14 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
         </div>
       )}
 
-      {unknownCode && (
+      {(unknownCode || missingCode) && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-labelledby="unknown-barcode-title">
           <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-4 text-ink shadow-card sm:p-5">
-            <p className="text-[10px] font-medium text-amber">Producto sin código de barra</p><h2 id="unknown-barcode-title" className="mt-1 text-lg font-semibold">Asigna un código antes de ingresarlo</h2><p className="mt-1.5 text-xs leading-5 text-ink-muted">Selecciona el producto de la orden. El gerente puede generar e imprimir un código interno y después continuar con el escaneo.</p><p className="mt-3 break-all rounded-lg bg-surface-soft px-3 py-2 font-mono text-[11px]">{unknownCode}</p>
-            <label className="mt-4 block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Producto de esta orden</span><select value={selectedProductId} onChange={(event) => setSelectedProductId(event.target.value)} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand"><option value="">Seleccionar producto</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` · ${product.sku}` : ""}</option>)}</select></label>
-            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => { setUnknownCode(""); setSelectedProductId(""); }} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold hover:bg-surface-soft">Cerrar</button><Link href={barcodeHref} aria-disabled={!selectedProductId} className={`inline-flex h-10 items-center rounded-xl px-4 text-xs font-semibold ${selectedProductId ? "bg-brand text-white hover:bg-brand-deep" : "pointer-events-none bg-surface-soft text-ink-muted"}`}>Crear código</Link></div>
+            <p className="text-[10px] font-medium text-amber">Producto sin código de barra</p><h2 id="unknown-barcode-title" className="mt-1 text-lg font-semibold">Asigna un código antes de ingresarlo</h2><p className="mt-1.5 text-xs leading-5 text-ink-muted">Selecciona el producto correspondiente. El gerente puede generar e imprimir un código interno y después continuar con el escaneo.</p>{unknownCode && <p className="mt-3 break-all rounded-lg bg-surface-soft px-3 py-2 font-mono text-[11px]">{unknownCode}</p>}
+            {mode === "manual" && <div className="mt-3 flex gap-2"><input value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre o SKU" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-xs" /><button type="button" disabled={pending || search.trim().length < 2} onClick={findProduct} className="rounded-xl border border-line px-3 text-xs font-semibold text-brand disabled:opacity-50">Buscar</button></div>}
+            {searchError && <p role="alert" className="mt-2 text-xs text-red">{searchError}</p>}
+            <label className="mt-4 block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Producto</span><select value={selectedProductId} onChange={(event) => setSelectedProductId(event.target.value)} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand"><option value="">Seleccionar producto</option>{(searchResults ?? products).map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` · ${product.sku}` : ""}</option>)}</select></label>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => { setUnknownCode(""); setMissingCode(false); setSelectedProductId(""); setSearch(""); setSearchResults(null); setSearchError(""); }} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold hover:bg-surface-soft">Cerrar</button><Link href={barcodeHref} aria-disabled={!selectedProductId} className={`inline-flex h-10 items-center rounded-xl px-4 text-xs font-semibold ${selectedProductId ? "bg-brand text-white hover:bg-brand-deep" : "pointer-events-none bg-surface-soft text-ink-muted"}`}>Crear código</Link></div>
           </div>
         </div>
       )}

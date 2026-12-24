@@ -8,6 +8,7 @@ import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationErro
 import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
 import { lockWarehouseOperation, operationId, operationReference } from "@/lib/warehouse-idempotency";
 import { withTenant } from "@/lib/tenant";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 type ActionResult = { ok: true; id?: string; code?: string } | { ok: false; error: string };
 type ScanSource = "CAMERA" | "SCANNER";
@@ -80,7 +81,7 @@ async function lockProducts(tx: Prisma.TransactionClient, companyId: string, bra
   `;
   return tx.product.findMany({
     where: { companyId, branchId, id: { in: uniqueIds } },
-    select: { id: true, name: true, stock: true, trackStock: true, unit: true },
+    select: { id: true, name: true, sku: true, stock: true, trackStock: true, isActive: true, unit: true },
   });
 }
 
@@ -203,11 +204,8 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
         }
         return previous.id;
       }
-      const products = await tx.product.findMany({
-        where: { companyId: session.companyId, branchId, isActive: true, trackStock: true, id: { in: [...combined.keys()] } },
-        select: { id: true, name: true, sku: true },
-      });
-      if (products.length !== combined.size) throw new WarehouseError("Uno de los productos no está activo o no pertenece a esta sucursal.");
+      const products = await lockProducts(tx, session.companyId, branchId, [...combined.keys()]);
+      if (products.length !== combined.size || products.some((product) => !product.isActive || !product.trackStock)) throw new WarehouseError("Uno de los productos no está activo o no pertenece a esta sucursal.");
       const order = await tx.invexPurchaseOrder.create({
         data: {
           companyId: session.companyId,
@@ -314,6 +312,7 @@ export async function createInternalBarcode(input: {
   }
   const operation = operationId(input.operationId);
   if (!operation) return { ok: false, error: "La operación no es válida. Actualiza la página e intenta de nuevo." };
+  const source = input.barcode?.trim() ? "MANUFACTURER" as const : "INTERNAL" as const;
   const code = input.barcode?.trim() || `INVX${createHash("sha256").update(operation).digest("hex").slice(0, 16).toUpperCase()}`;
   const packageLabel = input.packageLabel?.trim().slice(0, 80) || "unidad";
   const unitFactor = parseMilli(input.unitFactor ?? "1");
@@ -323,17 +322,14 @@ export async function createInternalBarcode(input: {
     const barcodeId = await withTenant(session.companyId, async (tx) => {
       const actor = await activeActor(tx, session);
       await lockWarehouseOperation(tx, `barcode-primary:${session.companyId}:${branchId}:${input.productId}`);
-      const product = await tx.product.findFirst({
-        where: { id: input.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-        select: { id: true },
-      });
-      if (!product) throw new WarehouseError("El producto no existe o pertenece a otra sucursal.");
+      const [product] = await lockProducts(tx, session.companyId, branchId, [input.productId]);
+      if (!product || !product.isActive || !product.trackStock) throw new WarehouseError("El producto no existe o pertenece a otra sucursal.");
       const previous = await tx.invexProductBarcode.findFirst({
         where: { companyId: session.companyId, branchId, barcode: code },
-        select: { id: true, productId: true, packageLabel: true, unitFactor: true, isActive: true, createdById: true },
+        select: { id: true, productId: true, packageLabel: true, unitFactor: true, isActive: true, createdById: true, source: true },
       });
       if (previous) {
-        if (previous.productId === product.id && previous.createdById === actor.id && previous.isActive &&
+        if (previous.productId === product.id && previous.createdById === actor.id && previous.isActive && previous.source === source &&
           previous.packageLabel === packageLabel && new Prisma.Decimal(previous.unitFactor).equals(decimalFromMilli(unitFactor))) return previous.id;
         throw new WarehouseError("Ese código ya está asignado a un producto de esta sucursal.");
       }
@@ -348,7 +344,7 @@ export async function createInternalBarcode(input: {
           productId: product.id,
           barcode: code,
           symbology: "CODE128",
-          source: "INTERNAL",
+          source,
           packageLabel,
           unitFactor: decimalFromMilli(unitFactor),
           isPrimary,
@@ -380,6 +376,9 @@ export async function recordBarcodeScan(input: {
     return { ok: false, kind: "ERROR", error: "El código escaneado no es válido." };
   }
   try {
+    if (!(await consumeRateLimit("barcode-scan", `${session.companyId}:${session.userId}`, 240, 60_000))) {
+      return { ok: false, kind: "ERROR", error: "Se alcanzó el límite de escaneos. Espera un momento e intenta de nuevo." };
+    }
     return await withTenant(session.companyId, async (tx) => {
       const barcode = await tx.invexProductBarcode.findFirst({
         where: { companyId: session.companyId, branchId, barcode: code },
@@ -607,7 +606,7 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
         }
       }
       const products = await lockProducts(tx, session.companyId, branchId, items.map((item) => item.productId));
-      if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock)) {
+      if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock || !product.isActive)) {
         throw new WarehouseError("Uno de los productos ya no participa en el control de existencias.");
       }
       const productMap = new Map(products.map((product) => [product.id, product]));
@@ -863,7 +862,7 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
       });
       if (items.length === 0) throw new WarehouseError("Escanea al menos un producto antes de confirmar la salida.");
       const products = await lockProducts(tx, session.companyId, branchId, items.map((item) => item.productId));
-      if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock)) {
+      if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock || !product.isActive)) {
         throw new WarehouseError("Uno de los productos ya no participa en el control de existencias.");
       }
       const actor = await activeActor(tx, session);
@@ -973,4 +972,244 @@ export async function removeDispatchItem(dispatchId: string, itemId: string): Pr
   } catch (error) {
     return { ok: false, error: friendlyError(error) };
   }
+}
+
+export async function createManualReceipt(input: {
+  operationId: string; kind: "INITIAL" | "OTHER"; reason: string; warehouseId?: string;
+}): Promise<ActionResult> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  if (!input || typeof input.reason !== "string" || !["INITIAL", "OTHER"].includes(input.kind) ||
+    (input.warehouseId !== undefined && typeof input.warehouseId !== "string")) {
+    return { ok: false, error: "Revisa el tipo de entrada y el motivo." };
+  }
+  const reason = input.reason.trim();
+  if (reason.length < 5 || reason.length > 500) return { ok: false, error: "Describe el motivo con entre 5 y 500 caracteres." };
+  try {
+    const operation = requireOperationId(input.operationId);
+    const id = await withTenant(session.companyId, async (tx) => {
+      const actor = await activeActor(tx, session);
+      const reference = operationReference("MAN", operation);
+      await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${reference}`);
+      const previous = await tx.invexManualReceipt.findFirst({
+        where: { companyId: session.companyId, branchId, reference },
+        select: { id: true, createdById: true, kind: true, reason: true, warehouseId: true },
+      });
+      if (previous) {
+        if (previous.createdById !== actor.id || previous.kind !== input.kind || previous.reason !== reason ||
+          (input.warehouseId && previous.warehouseId !== input.warehouseId)) {
+          throw new WarehouseError("Este intento ya creó una entrada diferente. Revisa el historial.");
+        }
+        return previous.id;
+      }
+      const { warehouse } = await resolveDefaultLocation(tx, session.companyId, branchId, input.warehouseId || undefined);
+      return (await tx.invexManualReceipt.create({
+        data: { companyId: session.companyId, branchId, warehouseId: warehouse.id, reference, kind: input.kind, reason, createdById: actor.id },
+        select: { id: true },
+      })).id;
+    });
+    revalidatePath("/entradas-sin-orden");
+    return { ok: true, id };
+  } catch (error) { return { ok: false, error: friendlyError(error) }; }
+}
+
+export async function addManualReceiptScan(input: {
+  operationId: string; receiptId: string; code: string; packageCount: string; batchNumber?: string; expirationDate?: string;
+}): Promise<ActionResult> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  if (!input || typeof input.code !== "string" || typeof input.receiptId !== "string" ||
+    (input.batchNumber !== undefined && typeof input.batchNumber !== "string") ||
+    (input.expirationDate !== undefined && typeof input.expirationDate !== "string")) {
+    return { ok: false, error: "Revisa los datos del producto." };
+  }
+  const code = input.code.trim();
+  const count = parseMilli(input.packageCount);
+  const batchNumber = input.batchNumber?.trim() || null;
+  const expirationDate = input.expirationDate ? dateOnly(input.expirationDate) : null;
+  if (code.length < 3 || code.length > 128 || count === null || (batchNumber?.length ?? 0) > 100 ||
+    (input.expirationDate && !expirationDate)) return { ok: false, error: "Revisa el código, cantidad, lote y vencimiento." };
+  try {
+    const itemId = requireOperationId(input.operationId);
+    const productId = await withTenant(session.companyId, async (tx) => {
+      await activeActor(tx, session);
+      await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${input.receiptId}
+        AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
+      const receipt = await tx.invexManualReceipt.findFirst({
+        where: { id: input.receiptId, companyId: session.companyId, branchId, status: "DRAFT" },
+        select: { id: true, warehouseId: true },
+      });
+      if (!receipt) throw new WarehouseError("La entrada no existe o ya fue confirmada.");
+      const barcode = await tx.invexProductBarcode.findFirst({
+        where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
+        select: { id: true, productId: true, unitFactor: true },
+      });
+      const product = barcode ? await tx.product.findFirst({
+        where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
+        select: { id: true },
+      }) : null;
+      if (!barcode || !product) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de ingresarlo.");
+      const location = await tx.invexLocation.findFirst({
+        where: { companyId: session.companyId, branchId, warehouseId: receipt.warehouseId, isActive: true },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { id: true },
+      });
+      if (!location) throw new WarehouseError("La entrada no tiene una ubicación activa.");
+      const quantity = decimalFromMilli(count).mul(barcode.unitFactor).toDecimalPlaces(3);
+      if (quantity.lte(0) || quantity.gt(MAX_QUANTITY)) throw new WarehouseError("La cantidad convertida queda fuera del rango permitido.");
+      const previous = await tx.invexManualReceiptItem.findFirst({
+        where: { id: itemId, companyId: session.companyId, branchId, receiptId: receipt.id },
+        select: { productId: true, scannedCode: true, quantity: true, batchNumber: true, expirationDate: true },
+      });
+      if (previous) {
+        if (previous.productId !== product.id || previous.scannedCode !== code || !previous.quantity.equals(quantity) ||
+          previous.batchNumber !== batchNumber ||
+          (previous.expirationDate?.toISOString().slice(0, 10) ?? null) !== (expirationDate?.toISOString().slice(0, 10) ?? null)) {
+          throw new WarehouseError("Este intento ya agregó una línea diferente. Revisa la entrada.");
+        }
+        return product.id;
+      }
+      const countItems = await tx.invexManualReceiptItem.count({ where: { companyId: session.companyId, branchId, receiptId: receipt.id } });
+      if (countItems >= 200) throw new WarehouseError("Esta entrada llegó al límite de 200 lecturas. Confírmala y crea otra.");
+      await tx.invexManualReceiptItem.create({
+        data: { id: itemId, companyId: session.companyId, branchId, receiptId: receipt.id, warehouseId: receipt.warehouseId,
+          locationId: location.id, productId: product.id, barcodeId: barcode.id, scannedCode: code, quantity, batchNumber, expirationDate },
+      });
+      return product.id;
+    });
+    revalidatePath(`/entradas-sin-orden/${input.receiptId}`);
+    return { ok: true, id: productId };
+  } catch (error) { return { ok: false, error: friendlyError(error) }; }
+}
+
+export async function removeManualReceiptItem(receiptId: string, itemId: string): Promise<ActionResult> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  try {
+    await withTenant(session.companyId, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${receiptId}
+        AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
+      const receipt = await tx.invexManualReceipt.findFirst({
+        where: { id: receiptId, companyId: session.companyId, branchId, status: "DRAFT" }, select: { id: true },
+      });
+      if (!receipt) throw new WarehouseError("La entrada ya fue procesada.");
+      await tx.invexManualReceiptItem.deleteMany({ where: { id: itemId, receiptId, companyId: session.companyId, branchId } });
+    });
+    revalidatePath(`/entradas-sin-orden/${receiptId}`);
+    return { ok: true };
+  } catch (error) { return { ok: false, error: friendlyError(error) }; }
+}
+
+export async function confirmManualReceipt(receiptId: string): Promise<ActionResult> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  try {
+    await withTenant(session.companyId, async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${receiptId}
+        AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
+      const receipt = await tx.invexManualReceipt.findFirst({
+        where: { id: receiptId, companyId: session.companyId, branchId },
+        select: { id: true, status: true, kind: true, warehouseId: true },
+      });
+      if (!receipt || receipt.status === "CANCELLED") throw new WarehouseError("La entrada no existe o fue cancelada.");
+      if (receipt.status === "CONFIRMED") return;
+      const actor = await activeActor(tx, session);
+      const items = await tx.invexManualReceiptItem.findMany({
+        where: { companyId: session.companyId, branchId, receiptId },
+        select: { productId: true, barcodeId: true, warehouseId: true, locationId: true, quantity: true, batchNumber: true, expirationDate: true },
+      });
+      if (!items.length) throw new WarehouseError("Escanea al menos un producto antes de confirmar la entrada.");
+      const products = await lockProducts(tx, session.companyId, branchId, items.map((item) => item.productId));
+      if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.isActive || !product.trackStock)) {
+        throw new WarehouseError("Uno de los productos ya no está activo o no controla existencias.");
+      }
+      const [activeWarehouse, activeLocations, activeBarcodes] = await Promise.all([
+        tx.invexWarehouse.findFirst({ where: { id: receipt.warehouseId, companyId: session.companyId, branchId, isActive: true }, select: { id: true } }),
+        tx.invexLocation.findMany({ where: { id: { in: [...new Set(items.map((item) => item.locationId))] }, companyId: session.companyId, branchId, warehouseId: receipt.warehouseId, isActive: true }, select: { id: true } }),
+        tx.invexProductBarcode.findMany({ where: { id: { in: [...new Set(items.map((item) => item.barcodeId))] }, companyId: session.companyId, branchId, isActive: true }, select: { id: true } }),
+      ]);
+      if (!activeWarehouse || activeLocations.length !== new Set(items.map((item) => item.locationId)).size ||
+        activeBarcodes.length !== new Set(items.map((item) => item.barcodeId)).size) {
+        throw new WarehouseError("El almacén, la ubicación o un código ya no está activo.");
+      }
+      for (const product of products) await assertAggregateMatches(tx, {
+        companyId: session.companyId, branchId, productId: product.id, stock: new Prisma.Decimal(product.stock),
+      });
+      if (receipt.kind === "INITIAL") {
+        if (products.some((product) => !new Prisma.Decimal(product.stock).isZero())) {
+          throw new WarehouseError("El inventario inicial solo admite productos sin existencias ni movimientos previos.");
+        }
+        const history = await tx.stockMovement.findFirst({
+          where: { companyId: session.companyId, branchId, productId: { in: products.map((product) => product.id) } },
+          select: { id: true },
+        });
+        if (history) throw new WarehouseError("Uno de los productos ya tiene movimientos. Usa una entrada sin orden por otro motivo.");
+      }
+      const quantityByProduct = new Map<string, Prisma.Decimal>();
+      const lotGroups = new Map<string, { productId: string; warehouseId: string; locationId: string; lotKey: string; batchNumber: string | null; expirationDate: Date | null; quantity: Prisma.Decimal }>();
+      for (const item of items) {
+        quantityByProduct.set(item.productId, (quantityByProduct.get(item.productId) ?? new Prisma.Decimal(0)).add(item.quantity));
+        const expirationPart = item.expirationDate?.toISOString().slice(0, 10) ?? "";
+        const batchPart = item.batchNumber?.trim() ?? "";
+        const lotKey = batchPart || expirationPart ? `LOT:${batchPart}:${expirationPart}`.slice(0, 160) : "DEFAULT";
+        const key = JSON.stringify([item.productId, item.warehouseId, item.locationId, lotKey]);
+        const existing = lotGroups.get(key);
+        if (existing) existing.quantity = existing.quantity.add(item.quantity);
+        else lotGroups.set(key, { productId: item.productId, warehouseId: item.warehouseId, locationId: item.locationId, lotKey, batchNumber: item.batchNumber, expirationDate: item.expirationDate, quantity: new Prisma.Decimal(item.quantity) });
+      }
+      for (const product of products) {
+        if (new Prisma.Decimal(product.stock).add(quantityByProduct.get(product.id) ?? 0).gt(MAX_QUANTITY)) {
+          throw new WarehouseError("Las existencias resultantes superan el límite permitido.");
+        }
+      }
+      for (const group of lotGroups.values()) {
+        await tx.invexInventoryLevel.upsert({
+          where: { companyId_branchId_productId_warehouseId_locationId_lotKey: {
+            companyId: session.companyId, branchId, productId: group.productId, warehouseId: group.warehouseId, locationId: group.locationId, lotKey: group.lotKey,
+          } },
+          create: { companyId: session.companyId, branchId, ...group },
+          update: { quantity: { increment: group.quantity } },
+        });
+      }
+      for (const product of products) {
+        const quantity = quantityByProduct.get(product.id)!;
+        const previous = new Prisma.Decimal(product.stock);
+        const next = previous.add(quantity).toDecimalPlaces(3);
+        await tx.product.update({ where: { id: product.id }, data: { stock: { increment: quantity } } });
+        await tx.stockMovement.create({ data: {
+          companyId: session.companyId, branchId, productId: product.id, productName: product.name,
+          actorId: actor.id, actorName: actor.name, reason: receipt.kind === "INITIAL" ? "INITIAL" : "MANUAL_RECEIPT",
+          sourceType: "invex_manual_receipt", sourceId: receipt.id, quantityChange: quantity, stockBefore: previous, stockAfter: next,
+        } });
+      }
+      const updated = await tx.invexManualReceipt.updateMany({
+        where: { id: receipt.id, companyId: session.companyId, branchId, status: "DRAFT" },
+        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedAt: new Date() },
+      });
+      if (updated.count !== 1) throw new WarehouseError("La entrada cambió durante la confirmación.");
+    });
+    for (const path of ["/", "/inventario", "/recepciones", "/reportes", "/entradas-sin-orden", `/entradas-sin-orden/${receiptId}`]) revalidatePath(path);
+    return { ok: true, id: receiptId };
+  } catch (error) { return { ok: false, error: friendlyError(error) }; }
+}
+
+export async function searchManualReceiptProducts(query: string): Promise<
+  { ok: true; products: { id: string; name: string; sku: string | null; unit: string }[] } | { ok: false; error: string }
+> {
+  const session = await requireInvexAdmin();
+  const branchId = branchIdOrThrow(session.branchId);
+  if (typeof query !== "string" || query.trim().length < 2 || query.length > 100) {
+    return { ok: false, error: "Escribe entre 2 y 100 caracteres." };
+  }
+  try {
+    if (!(await consumeRateLimit("manual-product-search", `${session.companyId}:${session.userId}`, 90, 60_000))) {
+      return { ok: false, error: "Espera un momento antes de buscar otra vez." };
+    }
+    const term = query.trim();
+    const products = await withTenant(session.companyId, (tx) => tx.product.findMany({
+      where: { companyId: session.companyId, branchId, isActive: true, trackStock: true,
+        OR: [{ name: { contains: term, mode: "insensitive" } }, { sku: { contains: term, mode: "insensitive" } }] },
+      orderBy: { name: "asc" }, take: 50, select: { id: true, name: true, sku: true, unit: true },
+    }));
+    return { ok: true, products };
+  } catch { return { ok: false, error: "No se pudo buscar el producto. Intenta de nuevo." }; }
 }

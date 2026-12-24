@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { removeDispatchItem, removeReceiptItem } from "@/lib/warehouse-actions";
+import { removeDispatchItem, removeManualReceiptItem, removeReceiptItem } from "@/lib/warehouse-actions";
 
-export function RemoveDraftLineButton({ documentType, documentId, itemId }: { documentType: "receipt" | "dispatch"; documentId: string; itemId: string }) {
+export function RemoveDraftLineButton({ documentType, documentId, itemId }: { documentType: "receipt" | "manual" | "dispatch"; documentId: string; itemId: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -15,7 +15,7 @@ export function RemoveDraftLineButton({ documentType, documentId, itemId }: { do
       try {
         const result = documentType === "receipt"
           ? await removeReceiptItem(documentId, itemId)
-          : await removeDispatchItem(documentId, itemId);
+          : documentType === "manual" ? await removeManualReceiptItem(documentId, itemId) : await removeDispatchItem(documentId, itemId);
         if (!result.ok) {
           setError(result.error);
           return;

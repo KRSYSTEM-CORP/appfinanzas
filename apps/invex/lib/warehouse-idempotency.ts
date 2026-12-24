@@ -8,7 +8,7 @@ export function operationId(value: unknown): string | null {
     ? normalized : null;
 }
 
-export function operationReference(prefix: "OC" | "EN" | "SA", id: string): string {
+export function operationReference(prefix: "OC" | "EN" | "SA" | "MAN", id: string): string {
   return `${prefix}-${id.toUpperCase()}`;
 }
 

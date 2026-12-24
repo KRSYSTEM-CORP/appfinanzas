@@ -65,3 +65,14 @@ En **Reportes**, con permiso de compras, consulta el historial de órdenes por p
 - **No cambia el stock:** comprueba que hayas confirmado la entrada o salida.
 - **No puedes acceder:** verifica que la empresa haya sido aprobada y que tu usuario tenga un rol y sucursal asignados.
 - **Error al guardar:** revisa la conexión y el estado del documento antes de repetir. Si persiste, comunica al administrador la pantalla y la hora del error sin enviar contraseñas.
+
+## Entradas sin orden de compra
+
+En **Entradas al almacén**, abre **Entrada sin orden**. El permiso de compras permite crear y confirmar estas entradas.
+
+1. Selecciona **Inventario inicial** para productos sin existencias ni movimientos anteriores, o **Otra entrada sin orden** para ingresos posteriores.
+2. Indica el motivo y el almacén. Continúa al escaneo.
+3. Escanea cada código con la cámara o el lector físico. Indica la cantidad de paquetes y, si aplica, lote y vencimiento. Si falta un código, selecciona el producto y genera su etiqueta en Códigos.
+4. Revisa las líneas y confirma. Las existencias se actualizan al confirmar y quedan registrados el motivo, la fecha y la persona responsable.
+
+Las entradas confirmadas se consultan en el historial de entradas sin orden. Una entrada inicial se rechaza si alguno de sus productos ya tiene existencias o movimientos. Usa otra entrada sin orden para registrar un ingreso posterior.

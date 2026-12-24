@@ -54,3 +54,7 @@ Define una política de respaldo y restauración para PostgreSQL y para los obje
 - Los límites de intentos se coordinan en PostgreSQL mediante bloqueos por clave y se limpian las entradas vencidas cuando esa clave vuelve a utilizarse.
 - Las claves que nunca vuelven a utilizarse requieren una tarea periódica de limpieza de `LoginAttempt` con un rol de mantenimiento autorizado. Define y revisa la retención antes de habilitarla. El rol de ejecución no dispone de acceso global a estas filas.
 - Configura alertas de uso y errores en el proxy, PostgreSQL y R2. Una revisión del código no garantiza protección absoluta. Programa revisión periódica de dependencias y pruebas de restauración.
+
+## Retención de escaneos
+
+Los eventos de escaneo se almacenan por empresa y sucursal en `InvexBarcodeScanEvent`. La aplicación limita los escaneos a 240 por minuto por usuario y empresa. No existe borrado automático en esta versión. Define una política de retención y respaldo antes de configurar una tarea de eliminación. Los movimientos de stock y los documentos confirmados tienen su propio historial y deben conservarse conforme a la política de la empresa.
