@@ -15,6 +15,8 @@ Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recib
 - **Android:** abre Invex en Chrome, abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**, según el dispositivo.
 - **iPhone o iPad:** abre Invex en Safari, pulsa **Compartir** y luego **Añadir a pantalla de inicio**.
 
+Si un acceso instalado conserva el icono anterior, elimínalo de la pantalla de inicio y vuelve a instalar Invex.
+
 La opción depende del navegador y del dispositivo. La instalación crea un acceso a Invex con su icono. Se necesita conexión para consultar o guardar movimientos.
 
 ## Inicio y almacén
@@ -33,9 +35,13 @@ La opción depende del navegador y del dispositivo. La instalación crea un acce
 
 Una misma presentación puede representar varias unidades. Si una caja contiene 12 unidades, comprueba que el código tenga la equivalencia correcta antes de confirmar.
 
+## Eliminar una orden de compra
+
+Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdenes activas. Puedes consultarla en **Ver eliminadas**. Si tiene recepciones confirmadas, se conserva para proteger el historial del almacén. Las recepciones pendientes se cancelan al eliminar la orden.
+
 ## Salidas
 
-1. Con permiso de almacén, abre **Salidas** y prepara una nueva salida.
+1. En el teléfono, pulsa **Escanear** para abrir la salida y la cámara. También puedes abrir **Salidas** y preparar una nueva salida. Se reutiliza tu última salida pendiente cuando existe.
 2. Escanea el código de cada producto y escribe la cantidad. Repite para los demás productos.
 3. Revisa el detalle y confirma la salida. El almacén se actualiza con el movimiento confirmado.
 
@@ -45,7 +51,7 @@ Si aparece **Producto sin código de barra**, selecciona el producto correspondi
 
 - En teléfono, pulsa la opción de cámara y concede permiso al navegador. Invex necesita HTTPS para usarla.
 - Con una pistola USB o Bluetooth, enfoca el campo de lectura y escanea. El lector debe funcionar como teclado y enviar Enter.
-- En **Códigos**, busca por código o producto para consultar su asociación. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
+- En **Códigos**, busca por código o producto para consultar su asociación. En **Gestionar productos** puedes crear, editar o eliminar del catálogo productos con los permisos correspondientes. Eliminar conserva el historial y requiere stock cero y ausencia de documentos pendientes. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
 - Para imprimir, abre la etiqueta del producto y utiliza la opción de impresión. La etiqueta prevista es de 50 × 30 mm. Revisa el tamaño en la vista previa de impresión y prueba la lectura antes de pegarla.
 
 ## Reportes

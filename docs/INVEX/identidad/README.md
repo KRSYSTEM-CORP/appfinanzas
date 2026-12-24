@@ -16,3 +16,7 @@ Los SVG contienen trazados vectoriales. Los PNG tienen fondo transparente. Mant�
 - `invex-share.svg` y `invex-share.png` · vista previa para compartir enlaces.
 
 Los iconos compactos se utilizan en espacios donde el nombre completo resulta difícil de leer. Los recursos publicados se mantienen en `apps/invex/public/brand` y `apps/invex/app`.
+
+Los iconos de instalación mantienen el logotipo centrado con margen de seguridad para recortes circulares y redondeados. En dispositivos que ya tenían Invex instalado puede ser necesario quitar el acceso y volver a instalarlo para actualizar el icono guardado.
+
+- [Icono adaptable de 192 px](invex-maskable-192.png)
