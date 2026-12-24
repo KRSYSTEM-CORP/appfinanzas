@@ -494,11 +494,8 @@ export async function addReceiptScan(input: {
         where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
         select: { id: true, productId: true, unitFactor: true },
       });
-      const product = barcode ? await tx.product.findFirst({
-        where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-        select: { id: true },
-      }) : null;
-      if (!barcode || !product) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de recibirlo.");
+      const [product] = barcode ? await lockProducts(tx, session.companyId, branchId, [barcode.productId]) : [];
+      if (!barcode || !product || !product.isActive || !product.trackStock) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de recibirlo.");
       const orderItem = await tx.invexPurchaseOrderItem.findFirst({
         where: { companyId: session.companyId, branchId, purchaseOrderId: receipt.purchaseOrderId, productId: product.id },
         select: { id: true },
@@ -776,11 +773,8 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
         where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
         select: { id: true, productId: true, unitFactor: true },
       });
-      const product = barcode ? await tx.product.findFirst({
-        where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-        select: { id: true },
-      }) : null;
-      if (!barcode || !product) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de preparar la salida.");
+      const [product] = barcode ? await lockProducts(tx, session.companyId, branchId, [barcode.productId]) : [];
+      if (!barcode || !product || !product.isActive || !product.trackStock) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de preparar la salida.");
       const location = await tx.invexLocation.findFirst({
         where: {
           companyId: session.companyId,
@@ -1044,11 +1038,8 @@ export async function addManualReceiptScan(input: {
         where: { companyId: session.companyId, branchId, barcode: code, isActive: true },
         select: { id: true, productId: true, unitFactor: true },
       });
-      const product = barcode ? await tx.product.findFirst({
-        where: { id: barcode.productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-        select: { id: true },
-      }) : null;
-      if (!barcode || !product) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de ingresarlo.");
+      const [product] = barcode ? await lockProducts(tx, session.companyId, branchId, [barcode.productId]) : [];
+      if (!barcode || !product || !product.isActive || !product.trackStock) throw new WarehouseError("Producto sin código de barra registrado. Asigna un código antes de ingresarlo.");
       const location = await tx.invexLocation.findFirst({
         where: { companyId: session.companyId, branchId, warehouseId: receipt.warehouseId, isActive: true },
         orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { id: true },

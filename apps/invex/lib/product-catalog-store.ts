@@ -80,6 +80,11 @@ export async function archiveCatalogProductInTransaction(tx: Prisma.TransactionC
         WHERE i."companyId" = ${companyId} AND i."branchId" = ${branchId}
           AND i."productId" = ${product.id} AND r."status" = 'DRAFT'
       ) OR EXISTS (
+        SELECT 1 FROM "InvexManualReceiptItem" i JOIN "InvexManualReceipt" r
+          ON r."id" = i."receiptId" AND r."companyId" = i."companyId" AND r."branchId" = i."branchId"
+        WHERE i."companyId" = ${companyId} AND i."branchId" = ${branchId}
+          AND i."productId" = ${product.id} AND r."status" = 'DRAFT'
+      ) OR EXISTS (
         SELECT 1 FROM "InvexPurchaseOrderItem" p JOIN "InvexPurchaseOrder" o
           ON o."id" = p."purchaseOrderId" AND o."companyId" = p."companyId" AND o."branchId" = p."branchId"
         WHERE p."companyId" = ${companyId} AND p."branchId" = ${branchId} AND p."productId" = ${product.id}

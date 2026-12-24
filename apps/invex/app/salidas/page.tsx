@@ -27,6 +27,13 @@ export default async function DispatchesPage({ searchParams }: { searchParams: P
       where: { companyId: session.companyId, branchId, status: "DRAFT" }, orderBy: { createdAt: "desc" }, take: 100,
       select: { id: true, warehouseId: true, reference: true },
     }) : [];
+    if (params.escanear === "1" && params.borrador && params.borrador.length <= 128 && !drafts.some((draft) => draft.id === params.borrador)) {
+      const preferred = await tx.invexDispatch.findFirst({
+        where: { id: params.borrador, companyId: session.companyId, branchId, status: "DRAFT" },
+        select: { id: true, warehouseId: true, reference: true },
+      });
+      if (preferred) drafts.unshift(preferred);
+    }
     return { warehouses, drafts, dispatches: dispatches.map((dispatch) => ({ ...dispatch, actorName: (dispatch.confirmedById ? userMap.get(dispatch.confirmedById) : null) ?? (dispatch.createdById ? userMap.get(dispatch.createdById) : null) ?? "Perfil archivado", warehouseName: warehouseMap.get(dispatch.warehouseId) ?? "Almacén" })) };
   });
 
