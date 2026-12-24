@@ -38,7 +38,7 @@ export function dashboardWindow(params: { periodo?: string; desde?: string; hast
   // Business days in Venezuela start at 04:00 UTC.
   const timestampStart = new Date(start.getTime() + 4 * 3_600_000);
   const timestampEnd = new Date(end.getTime() + 4 * 3_600_000);
-  const buckets: { start: Date; end: Date; label: string }[] = [];
+  const buckets: { start: Date; end: Date; label: string; description: string }[] = [];
   const monthBuckets = period === "meses" || period === "ano";
   const dayCount = Math.round((end.getTime() - start.getTime()) / DAY);
   const step = Math.max(1, Math.ceil(dayCount / 8));
@@ -49,7 +49,15 @@ export function dashboardWindow(params: { periodo?: string; desde?: string; hast
       ? new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))
       : new Date(cursor.getTime() + step * DAY);
     const until = next > end ? end : next;
-    buckets.push({ start: cursor, end: until, label: monthBuckets ? shortMonth.format(cursor) : shortDate.format(cursor) });
+    const last = new Date(until.getTime() - DAY);
+    const sameMonth = cursor.getUTCFullYear() === last.getUTCFullYear() && cursor.getUTCMonth() === last.getUTCMonth();
+    const sameDay = cursor.getTime() === last.getTime();
+    const label = monthBuckets ? shortMonth.format(cursor)
+      : sameDay ? shortDate.format(cursor)
+        : sameMonth ? `${cursor.getUTCDate()}–${shortDate.format(last)}`
+          : `${shortDate.format(cursor)}–${shortDate.format(last)}`;
+    const description = sameDay ? dayKey(cursor) : `${dayKey(cursor)} a ${dayKey(last)}`;
+    buckets.push({ start: cursor, end: until, label, description });
     cursor = until;
   }
   return { period, start, end, timestampStart, timestampEnd, buckets, invalid, today };

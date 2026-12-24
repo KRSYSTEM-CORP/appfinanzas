@@ -89,6 +89,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog[open]")) return;
         event.preventDefault(); setQuery(""); setModal("search");
       }
     }

@@ -131,13 +131,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {session.canManagePurchases && <section className="invex-panel">
         <div className="invex-panel-head"><h2>Órdenes por periodo</h2><Link className="invex-pill-link" href="/reportes">Reportes</Link></div>
         <div className="invex-chart" aria-label="Cantidad de órdenes por periodo">
-          {bars.map((bar, i) => <div key={dayKey(bar.start)} className="invex-bar-column" title={`${bar.label}: ${bar.count} órdenes`}>
+          {bars.map((bar, i) => <div key={dayKey(bar.start)} className="invex-bar-column" title={`${bar.description}: ${bar.count} órdenes`} aria-label={`${bar.description}: ${bar.count} órdenes`}>
             <span className="invex-bar-track"><i style={{ height: `${bar.count / maxBar * 100}%`, animationDelay: `${i * 20}ms` }} /></span><small>{bar.label}</small>
           </div>)}
         </div>
       </section>}
       {session.canManageWarehouse && data && <section className="invex-panel">
-        <div className="invex-panel-head"><h2>Stock bajo</h2><Link className="invex-pill-link" href="/inventario">Ver almacén</Link></div>
+        <div className="invex-panel-head"><h2>Stock bajo</h2><Link className="invex-pill-link" href="/inventario?filtro=bajo">Ver almacén</Link></div>
         <div className="flex items-center gap-3 border-t border-line px-5 py-4 text-sm"><span className="grid size-9 place-items-center rounded-xl bg-amber/10 text-amber"><TriangleAlert size={18} /></span>
           <strong>{number(data.low)} {data.low === 1 ? "producto" : "productos"} bajo mínimo</strong></div>
       </section>}
