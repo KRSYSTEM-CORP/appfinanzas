@@ -90,6 +90,7 @@ export default async function PurchaseReportsPage({ searchParams }: { searchPara
       where: {
         companyId: session.companyId,
         branchId,
+        cancelledAt: null,
         ...(from || to ? { orderDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: new Date(`${asDateInput(to)}T23:59:59.999Z`) } : {}) } } : {}),
       },
       orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],

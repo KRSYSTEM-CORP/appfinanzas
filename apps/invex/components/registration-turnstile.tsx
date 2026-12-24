@@ -2,12 +2,14 @@
 
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import { INVEX_SIGNUP_ACTION } from "@/lib/turnstile-policy";
 
 type TurnstileGlobal = {
   render: (
     container: HTMLElement,
     options: {
       sitekey: string;
+      action: string;
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => void;
@@ -33,6 +35,7 @@ const siteKey = process.env.NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY;
     renderedRef.current = true;
     turnstile.render(containerRef.current, {
       sitekey: siteKey,
+      action: INVEX_SIGNUP_ACTION,
       callback: onVerify,
       "expired-callback": () => onVerify(""),
       "error-callback": () => onVerify(""),

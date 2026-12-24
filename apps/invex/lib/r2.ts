@@ -1,8 +1,9 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { matchesInvoiceSignature } from "@/lib/invoice-file-signature";
 import { INVOICE_CONTENT_TYPES, MAX_INVOICE_IMAGE_BYTES, MAX_INVOICE_PDF_BYTES, type InvoiceContentType } from "@/lib/invoice-policy";
 
 export const R2_UPLOAD_URL_TTL_SECONDS = 180;
@@ -50,6 +51,10 @@ function getR2Client(): { client: S3Client; bucket: string } {
       region: "auto",
       endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
       forcePathStyle: true,
+      // Presigned browser PUTs have no body at signing time. Avoid an empty-body
+      // checksum being added by newer SDK defaults.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -119,14 +124,14 @@ export async function createInvoiceUploadUrl(input: {
   const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
   const { client: r2, bucket } = getR2Client();
   const extension = contentType === "application/pdf" ? "pdf" : contentType === "image/webp" ? "webp" : "jpg";
-  const objectKey = `companies/${companyId}/branches/${branchId}/purchase-orders/${purchaseOrderId}/${randomUUID()}.${extension}`;
+  const objectKey = `incoming/companies/${companyId}/branches/${branchId}/purchase-orders/${purchaseOrderId}/${randomUUID()}.${extension}`;
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: objectKey,
     ContentType: contentType,
     ContentLength: input.sizeBytes,
   });
-  const uploadUrl = await getSignedUrl(r2, command, { expiresIn: R2_UPLOAD_URL_TTL_SECONDS });
+  const uploadUrl = await getSignedUrl(r2, command, { expiresIn: R2_UPLOAD_URL_TTL_SECONDS, signableHeaders: new Set(["content-type", "content-length"]) });
   return { uploadUrl, objectKey, contentType, expiresIn: R2_UPLOAD_URL_TTL_SECONDS };
 }
 
@@ -170,4 +175,63 @@ export async function verifyInvoiceObject(input: {
   if (head.ContentLength !== input.sizeBytes || storedType !== contentType) {
     throw new InvoiceFileValidationError("El archivo guardado no coincide con el tipo y tamaño declarados.");
   }
+}
+
+type InvoiceObjectInput = {
+  companyId: string;
+  branchId: string;
+  purchaseOrderId: string;
+  objectKey: string;
+  contentType: string;
+  sizeBytes: number;
+};
+
+/** Derive the stable server-only destination from a scoped staging key. */
+export function finalInvoiceObjectKey(input: InvoiceObjectInput): string {
+  const companyId = safePathSegment("empresa", input.companyId);
+  const branchId = safePathSegment("sucursal", input.branchId);
+  const purchaseOrderId = safePathSegment("orden de compra", input.purchaseOrderId);
+  const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
+  const prefix = `companies/${companyId}/branches/${branchId}/purchase-orders/${purchaseOrderId}/`;
+  const stagingPrefix = `incoming/${prefix}`;
+  const filename = input.objectKey.startsWith(stagingPrefix) ? input.objectKey.slice(stagingPrefix.length) : "";
+  const extension = contentType === "application/pdf" ? "pdf" : contentType === "image/webp" ? "webp" : "jpg";
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:jpg|webp|pdf)$/i.test(filename) ||
+      !filename.endsWith(`.${extension}`)) {
+    throw new InvoiceFileValidationError("El archivo no pertenece a esta orden de compra.");
+  }
+  return invoiceKeyForPurchaseOrder({ ...input, objectKey: `${prefix}${filename}` });
+}
+
+/**
+ * Copy the uploaded staging object to a key that is never issued as a PUT URL.
+ * Call while holding the attachment's database lock, after checking for an
+ * already-linked final key. The source ETag prevents a concurrent replacement.
+ */
+export async function finalizeInvoiceObject(input: InvoiceObjectInput): Promise<{ objectKey: string }> {
+  const objectKey = finalInvoiceObjectKey(input);
+  const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
+  const { client: r2, bucket } = getR2Client();
+  const abortSignal = AbortSignal.timeout(12_000);
+  const head = await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: input.objectKey }), { abortSignal });
+  if (!head.ETag || head.ContentLength !== input.sizeBytes || head.ContentType?.split(";")[0].trim().toLowerCase() !== contentType) {
+    throw new InvoiceFileValidationError("El archivo guardado no coincide con el tipo y tamaño declarados.");
+  }
+  const prefix = await r2.send(new GetObjectCommand({
+    Bucket: bucket, Key: input.objectKey, Range: "bytes=0-15", IfMatch: head.ETag,
+  }), { abortSignal });
+  const bytes = await prefix.Body?.transformToByteArray();
+  if (!bytes || !matchesInvoiceSignature(bytes, contentType)) {
+    throw new InvoiceFileValidationError("El contenido del archivo no coincide con su formato.");
+  }
+  const source = [bucket, ...input.objectKey.split("/")].map(encodeURIComponent).join("/");
+  await r2.send(new CopyObjectCommand({
+    Bucket: bucket, Key: objectKey, CopySource: source, CopySourceIfMatch: head.ETag,
+    MetadataDirective: "REPLACE", ContentType: contentType, ContentDisposition: "inline",
+  }), { abortSignal });
+  const finalHead = await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }), { abortSignal });
+  if (finalHead.ContentLength !== input.sizeBytes || finalHead.ContentType?.split(";")[0].trim().toLowerCase() !== contentType) {
+    throw new InvoiceFileValidationError("No se pudo validar la factura guardada.");
+  }
+  return { objectKey };
 }

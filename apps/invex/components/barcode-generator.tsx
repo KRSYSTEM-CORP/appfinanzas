@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, Barcode, Check, LoaderCircle, Plus, ShieldCheck } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BarcodeLabel } from "@/components/barcode-label";
 import { createInternalBarcode } from "@/lib/warehouse-actions";
@@ -13,17 +13,20 @@ type ExistingBarcode = { code: string; packageLabel: string; unitFactor: number;
 export function BarcodeGenerator({
   product,
   canManage,
+  canReceive,
   initialCode,
   existingBarcode,
   returnTo,
 }: {
   product: ProductForBarcode;
   canManage: boolean;
+  canReceive: boolean;
   initialCode: string;
   existingBarcode: ExistingBarcode | null;
   returnTo: string | null;
 }) {
   const router = useRouter();
+  const operation = useRef<string | null>(null);
   const [code, setCode] = useState(initialCode);
   const [packageLabel, setPackageLabel] = useState("unidad");
   const [unitFactor, setUnitFactor] = useState("1");
@@ -39,6 +42,7 @@ export function BarcodeGenerator({
     startTransition(async () => {
       try {
         const result = await createInternalBarcode({
+          operationId: operation.current ??= crypto.randomUUID(),
           productId: product.id,
           barcode: code.trim() || undefined,
           packageLabel,
@@ -48,6 +52,7 @@ export function BarcodeGenerator({
           setError(result.error);
           return;
         }
+        operation.current = null;
         const finalCode = result.code ?? code.trim();
         setCreatedCode(finalCode);
         setCode("");
@@ -94,6 +99,7 @@ export function BarcodeGenerator({
             <p className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="size-4 text-green" />Consulta de códigos</p>
             <p className="mt-2 text-[11px] leading-5 text-ink-muted">Tu perfil puede buscar y consultar etiquetas. La generación de códigos internos está disponible para gerencia.</p>
           </div>}
+          {canReceive && createdCode && <Link href={`/entradas-sin-orden?${new URLSearchParams({ producto: product.id, codigo: createdCode })}`} className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:text-brand-deep">Registrar entrada de este producto</Link>}
           {returnTo && <Link href={returnTo} className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:text-brand-deep"><ArrowLeft className="size-3.5" />Volver al documento</Link>}
         </div>
 

@@ -1,25 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, Boxes, Check, ChevronDown,
-  ClipboardCheck, ClipboardList, Command, Home, LogOut, Moon, MoreHorizontal,
+  ClipboardCheck, ClipboardList, Command, History, Home, LogOut, Moon, MoreHorizontal,
   ScanLine, Search, Sun, UsersRound, Barcode, X,
 } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
-import type { BarcodeScanSource } from "@/components/barcode-capture";
-const BarcodeCapture = dynamic(() => import("@/components/barcode-capture").then((module) => module.BarcodeCapture), { ssr: false });
-import { recordBarcodeScan } from "@/lib/warehouse-actions";
 
-export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals";
+export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history";
 export type NavItem = { href: string; label: string; icon: NavIcon; group: string };
 const icons = {
   home: Home, warehouse: Boxes, orders: ClipboardList, in: ArrowDownToLine,
   out: ArrowUpFromLine, codes: Barcode, reports: BarChart3, team: UsersRound,
-  approvals: ClipboardCheck,
+  approvals: ClipboardCheck, history: History,
 };
 
 function NavGlyph({ name, size = 20 }: { name: NavIcon; size?: number }) {
@@ -70,10 +66,8 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [modal, setModal] = useState<"search" | "more" | "scan" | null>(null);
+  const [modal, setModal] = useState<"search" | "more" | null>(null);
   const [query, setQuery] = useState("");
-  const [scanError, setScanError] = useState("");
-  const [scanning, setScanning] = useState(false);
   const isActive = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
   const groups = [...new Set(items.map((item) => item.group))];
   const initials = person.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "I";
@@ -97,16 +91,9 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  async function handleScan(code: string, source: BarcodeScanSource) {
-    setScanError(""); setScanning(true);
-    try {
-      const result = await recordBarcodeScan({ code, source, context: "LOOKUP" });
-      if (!result.ok) { setScanError(result.error); return; }
-      setModal(null);
-      router.push(`/codigos?producto=${encodeURIComponent(result.product.id)}&codigo=${encodeURIComponent(code)}`);
-    } catch {
-      setScanError("No se pudo consultar el código. Intenta nuevamente.");
-    } finally { setScanning(false); }
+  function startMobileScan() {
+    const preferredId = pathname.match(/^\/salidas\/([a-zA-Z0-9_-]+)$/)?.[1];
+    router.push(`/salidas?escanear=1${preferredId ? `&borrador=${encodeURIComponent(preferredId)}` : ""}`);
   }
 
   function navLink(item: NavItem, mobile = false) {
@@ -149,7 +136,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     </div>
     <nav aria-label="Navegación móvil" className="invex-mobile-nav">
       {mobileItems.slice(0, 2).map((item) => navLink(item, true))}
-      {canScan && <button type="button" className="invex-mobile-link invex-scan-action" onClick={() => { setScanError(""); setModal("scan"); }}><span><ScanLine size={21} /></span>Escanear</button>}
+      {canScan && <button type="button" className="invex-mobile-link invex-scan-action" onClick={startMobileScan}><span><ScanLine size={21} /></span>Escanear</button>}
       {mobileItems.slice(2, canScan ? 3 : 4).map((item) => navLink(item, true))}
       <button type="button" className="invex-mobile-link" onClick={() => setModal("more")}><MoreHorizontal size={22} />Más</button>
     </nav>
@@ -168,10 +155,6 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
       <div className="invex-dialog-links">{items.map((item) => navLink(item))}</div>
       <div className="invex-more-footer"><ThemeToggle /><form action={logoutAction}><button type="submit" className="invex-theme"><LogOut size={17} />Cerrar sesión</button></form></div>
       <p className="mt-2 text-xs text-ink-muted"><Check size={13} className="mr-1 inline" />{person} · {role}</p>
-    </Modal>
-    <Modal title="Escanear código" open={modal === "scan"} onClose={() => setModal(null)}>
-      {modal === "scan" && <BarcodeCapture onScan={handleScan} compact disabled={scanning} />}
-      {scanError && <p role="alert" className="mt-3 text-xs text-red">{scanError}</p>}
     </Modal>
   </div>;
 }

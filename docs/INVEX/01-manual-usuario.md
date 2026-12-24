@@ -15,6 +15,8 @@ Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recib
 - **Android:** abre Invex en Chrome, abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**, según el dispositivo.
 - **iPhone o iPad:** abre Invex en Safari, pulsa **Compartir** y luego **Añadir a pantalla de inicio**.
 
+Si un acceso instalado conserva el icono anterior, elimínalo de la pantalla de inicio y vuelve a instalar Invex.
+
 La opción depende del navegador y del dispositivo. La instalación crea un acceso a Invex con su icono. Se necesita conexión para consultar o guardar movimientos.
 
 ## Inicio y almacén
@@ -33,9 +35,13 @@ La opción depende del navegador y del dispositivo. La instalación crea un acce
 
 Una misma presentación puede representar varias unidades. Si una caja contiene 12 unidades, comprueba que el código tenga la equivalencia correcta antes de confirmar.
 
+## Eliminar una orden de compra
+
+Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdenes activas. Puedes consultarla en **Ver eliminadas**. Si tiene recepciones confirmadas, se conserva para proteger el historial del almacén. Las recepciones pendientes se cancelan al eliminar la orden.
+
 ## Salidas
 
-1. Con permiso de almacén, abre **Salidas** y prepara una nueva salida.
+1. En el teléfono, pulsa **Escanear**. Selecciona el almacén y una salida pendiente o nueva, y abre la cámara. También puedes entrar en **Salidas** y preparar una nueva salida.
 2. Escanea el código de cada producto y escribe la cantidad. Repite para los demás productos.
 3. Revisa el detalle y confirma la salida. El almacén se actualiza con el movimiento confirmado.
 
@@ -45,7 +51,7 @@ Si aparece **Producto sin código de barra**, selecciona el producto correspondi
 
 - En teléfono, pulsa la opción de cámara y concede permiso al navegador. Invex necesita HTTPS para usarla.
 - Con una pistola USB o Bluetooth, enfoca el campo de lectura y escanea. El lector debe funcionar como teclado y enviar Enter.
-- En **Códigos**, busca por código o producto para consultar su asociación. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
+- En **Códigos**, busca por código o producto para consultar su asociación. En **Gestionar productos** puedes crear, editar o eliminar del catálogo productos con los permisos correspondientes. Eliminar conserva el historial y requiere stock cero y ausencia de documentos pendientes. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
 - Para imprimir, abre la etiqueta del producto y utiliza la opción de impresión. La etiqueta prevista es de 50 × 30 mm. Revisa el tamaño en la vista previa de impresión y prueba la lectura antes de pegarla.
 
 ## Reportes
@@ -59,3 +65,14 @@ En **Reportes**, con permiso de compras, consulta el historial de órdenes por p
 - **No cambia el stock:** comprueba que hayas confirmado la entrada o salida.
 - **No puedes acceder:** verifica que la empresa haya sido aprobada y que tu usuario tenga un rol y sucursal asignados.
 - **Error al guardar:** revisa la conexión y el estado del documento antes de repetir. Si persiste, comunica al administrador la pantalla y la hora del error sin enviar contraseñas.
+
+## Entradas sin orden de compra
+
+En **Entradas al almacén**, abre **Entrada sin orden**. El permiso de compras permite crear y confirmar estas entradas.
+
+1. Selecciona **Inventario inicial** para productos sin existencias ni movimientos anteriores, o **Otra entrada sin orden** para ingresos posteriores.
+2. Indica el motivo y el almacén. Continúa al escaneo.
+3. Escanea cada código con la cámara o el lector físico. Indica la cantidad de paquetes y, si aplica, lote y vencimiento. Si falta un código, selecciona el producto y genera su etiqueta en Códigos.
+4. Revisa las líneas y confirma. Las existencias se actualizan al confirmar y quedan registrados el motivo, la fecha y la persona responsable.
+
+Las entradas confirmadas se consultan en el historial de entradas sin orden. Una entrada inicial se rechaza si alguno de sus productos ya tiene existencias o movimientos. Usa otra entrada sin orden para registrar un ingreso posterior.

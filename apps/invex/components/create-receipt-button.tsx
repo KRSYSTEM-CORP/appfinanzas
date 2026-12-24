@@ -1,20 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownToLine } from "lucide-react";
 import { createReceipt } from "@/lib/warehouse-actions";
 
 export function CreateReceiptButton({ purchaseOrderId }: { purchaseOrderId: string }) {
   const router = useRouter();
+  const operation = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   function open() {
     setError("");
     startTransition(async () => {
       try {
-        const result = await createReceipt({ purchaseOrderId });
+        const result = await createReceipt({ purchaseOrderId, operationId: operation.current ??= crypto.randomUUID() });
         if (result.ok && result.id) {
+          operation.current = null;
           router.push(`/recepciones/${result.id}`);
           router.refresh();
         } else if (!result.ok) setError(result.error);

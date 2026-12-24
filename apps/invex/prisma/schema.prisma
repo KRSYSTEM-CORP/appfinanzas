@@ -255,6 +255,8 @@ model Product {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branch  Branch  @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
 
+  manualReceiptItems InvexManualReceiptItem[]
+
   @@unique([branchId, sku])
   @@unique([companyId, branchId, id])
   @@index([companyId, isActive])
@@ -293,6 +295,8 @@ model InvexWarehouse {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  manualReceipts InvexManualReceipt[]
+
   @@unique([companyId, branchId, id])
   @@unique([companyId, branchId, code])
   @@index([companyId, branchId, isActive])
@@ -308,6 +312,8 @@ model InvexLocation {
   isDefault   Boolean  @default(false)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
+
+  manualReceiptItems InvexManualReceiptItem[]
 
   @@unique([companyId, branchId, warehouseId, id])
   @@unique([warehouseId, code])
@@ -328,6 +334,8 @@ model InvexProductBarcode {
   isActive     Boolean               @default(true)
   createdById  String?
   createdAt    DateTime              @default(now())
+
+  manualReceiptItems InvexManualReceiptItem[]
 
   @@unique([companyId, branchId, id])
   @@unique([companyId, branchId, barcode])
@@ -365,6 +373,9 @@ model InvexPurchaseOrder {
   notes            String?  @db.Text
   createdById      String?
   createdAt        DateTime @default(now())
+
+  cancelledAt DateTime?
+  cancelledById String?
 
   @@unique([companyId, branchId, id])
   @@unique([companyId, branchId, orderNumber])
@@ -491,4 +502,54 @@ model InvexBarcodeScanEvent {
   @@index([companyId, branchId, scannedAt])
   @@index([companyId, branchId, scannedCode])
   @@index([companyId, branchId, barcodeId])
+}
+
+enum InvexManualReceiptKind {
+  INITIAL
+  OTHER
+}
+
+model InvexManualReceipt {
+  id            String                 @id @default(cuid())
+  companyId     String
+  branchId      String
+  warehouseId   String
+  reference     String
+  kind          InvexManualReceiptKind
+  reason        String                 @db.Text
+  status        InvexDocumentStatus    @default(DRAFT)
+  createdById   String
+  confirmedById String?
+  createdAt     DateTime               @default(now())
+  confirmedAt   DateTime?
+
+  warehouse InvexWarehouse @relation(fields: [companyId, branchId, warehouseId], references: [companyId, branchId, id], onDelete: Restrict, onUpdate: Restrict, map: "manual_receipt_warehouse_fk")
+  items InvexManualReceiptItem[]
+
+  @@unique([companyId, branchId, id, warehouseId], map: "manual_receipt_scope_key")
+  @@unique([companyId, branchId, reference], map: "manual_receipt_reference_key")
+  @@index([companyId, branchId, status, createdAt], map: "manual_receipt_status_idx")
+}
+
+model InvexManualReceiptItem {
+  id             String    @id @default(cuid())
+  companyId      String
+  branchId       String
+  receiptId      String
+  warehouseId    String
+  locationId     String
+  productId      String
+  barcodeId      String
+  scannedCode    String
+  quantity       Decimal   @db.Decimal(14, 3)
+  batchNumber    String?
+  expirationDate DateTime? @db.Date
+  createdAt      DateTime  @default(now())
+
+  receipt InvexManualReceipt @relation(fields: [companyId, branchId, receiptId, warehouseId], references: [companyId, branchId, id, warehouseId], onDelete: Restrict, onUpdate: Restrict, map: "manual_item_receipt_fk")
+  product Product @relation(fields: [companyId, branchId, productId], references: [companyId, branchId, id], onDelete: Restrict, onUpdate: Restrict, map: "manual_item_product_fk")
+  location InvexLocation @relation(fields: [companyId, branchId, warehouseId, locationId], references: [companyId, branchId, warehouseId, id], onDelete: Restrict, onUpdate: Restrict, map: "manual_item_location_fk")
+  barcode InvexProductBarcode @relation(fields: [companyId, branchId, productId, barcodeId], references: [companyId, branchId, productId, id], onDelete: Restrict, onUpdate: Restrict, map: "manual_item_barcode_fk")
+
+  @@index([companyId, branchId, receiptId], map: "manual_item_receipt_idx")
 }

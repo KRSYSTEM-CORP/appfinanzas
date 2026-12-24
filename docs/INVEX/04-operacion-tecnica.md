@@ -40,3 +40,21 @@ Define una política de respaldo y restauración para PostgreSQL y para los obje
 - [Guía de base de datos](../INVEX-DATABASE-BOOTSTRAP.md)
 - [Especificación de registro y aprobación](../INVEX-REGISTRATION-APPROVAL-SPEC.md)
 - [README de la aplicación](../../apps/invex/README.md)
+
+## Protección y limpieza de R2
+
+- Las cargas nuevas se firman para el prefijo temporal `incoming/`. Invex valida el tamaño, el tipo y los bytes iniciales antes de copiar el archivo a su clave definitiva.
+- Configura en el bucket privado una regla de ciclo de vida que expire **solo** los objetos con prefijo `incoming/` después de un día. Comprueba el prefijo antes de habilitarla. La regla elimina cargas temporales abandonadas y evita acumular costes.
+- Conserva los objetos bajo `companies/`. Las cargas anteriores pueden usar ese prefijo y siguen siendo legibles.
+- Revisa periódicamente objetos definitivos sin referencia en PostgreSQL antes de eliminar cualquier archivo. Una interrupción durante la copia puede dejar un objeto sin vincular.
+- La comprobación de firmas de formato no sustituye un antivirus. Si se requiere inspección completa de archivos, incorpora un servicio de análisis antes de permitir su descarga.
+
+## Límites y mantenimiento de seguridad
+
+- Los límites de intentos se coordinan en PostgreSQL mediante bloqueos por clave y se limpian las entradas vencidas cuando esa clave vuelve a utilizarse.
+- Las claves que nunca vuelven a utilizarse requieren una tarea periódica de limpieza de `LoginAttempt` con un rol de mantenimiento autorizado. Define y revisa la retención antes de habilitarla. El rol de ejecución no dispone de acceso global a estas filas.
+- Configura alertas de uso y errores en el proxy, PostgreSQL y R2. Una revisión del código no garantiza protección absoluta. Programa revisión periódica de dependencias y pruebas de restauración.
+
+## Retención de escaneos
+
+Los eventos de escaneo se almacenan por empresa y sucursal en `InvexBarcodeScanEvent`. La aplicación limita los escaneos a 240 por minuto por usuario y empresa. No existe borrado automático en esta versión. Define una política de retención y respaldo antes de configurar una tarea de eliminación. Los movimientos de stock y los documentos confirmados tienen su propio historial y deben conservarse conforme a la política de la empresa.

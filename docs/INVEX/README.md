@@ -7,6 +7,7 @@ Carpeta de referencia de Invex, la aplicación independiente de inventario y alm
 - [Arquitectura y datos](03-arquitectura-datos.md) · componentes, aislamiento, información y almacenamiento.
 - [Operación técnica](04-operacion-tecnica.md) · preparación local, verificación y recuperación.
 - [Identidad visual](05-identidad-visual.md) · usos del logotipo y archivos de marca.
+- [Seguridad y verificación](06-seguridad-y-verificacion.md) · controles, operación y límites.
 - [Archivos de marca](identidad/) · recursos descargables.
 
 Aplicación: [https://invex.krsystem-corp.com](https://invex.krsystem-corp.com)

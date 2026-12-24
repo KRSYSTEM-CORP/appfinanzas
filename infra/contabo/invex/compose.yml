@@ -9,6 +9,10 @@ services:
     env_file: ./invex.env
     networks: [kr-net]
     mem_limit: 768m
+    # The web process runs as a non-root user and needs no Linux capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }

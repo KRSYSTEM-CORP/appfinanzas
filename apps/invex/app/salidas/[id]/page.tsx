@@ -11,9 +11,10 @@ export const dynamic = "force-dynamic";
 const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
 
-export default async function DispatchDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DispatchDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ escanear?: string; intento?: string }> }) {
   const session = await requireInvexWarehouse();
   const { id } = await params;
+  const { escanear, intento } = await searchParams;
   const data = await withTenant(session.companyId, async (tx) => {
     const dispatch = await tx.invexDispatch.findFirst({
       where: { id, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
@@ -42,7 +43,7 @@ export default async function DispatchDetailPage({ params }: { params: Promise<{
     <AppShell session={session} active="/salidas">
       <Link href="/salidas" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-brand"><ArrowLeft className="size-3.5" />Salidas</Link>
       <section className="mt-4 flex flex-col justify-between gap-4 rounded-[22px] border border-line bg-surface p-4 sm:flex-row sm:items-start sm:p-5"><div><p className="text-xs font-medium text-ink-muted">{data.warehouse?.name ?? "Almacén"}</p><h1 className="mt-1 text-[26px] font-semibold tracking-tight">{data.reference}</h1><p className="mt-2 text-xs text-ink-muted">Creada {date(data.createdAt)} por {data.creatorName}{data.reason ? ` · ${data.reason}` : ""}</p><span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium ${data.status === "CONFIRMED" ? "bg-green/10 text-green" : "bg-amber/10 text-amber"}`}>{data.status === "CONFIRMED" ? `Confirmada ${data.confirmedAt ? date(data.confirmedAt) : ""} · retiró ${data.confirmerName ?? "Perfil archivado"}` : "Borrador"}</span></div>{data.status === "DRAFT" && <ConfirmDispatchButton dispatchId={data.id} />}</section>
-      {data.status === "DRAFT" && <section className="mt-5"><DispatchScanPanel dispatchId={data.id} locations={data.locations} /></section>}
+      {data.status === "DRAFT" && <section className="mt-5"><DispatchScanPanel key={escanear === "1" ? intento ?? "camera" : "manual"} dispatchId={data.id} locations={data.locations} startWithCamera={escanear === "1"} /></section>}
       <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface"><div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><PackageMinus className="size-4" /></span><div><h2 className="text-sm font-semibold">Productos escaneados</h2><p className="mt-0.5 text-[10px] text-ink-muted">{data.items.length} lecturas · las existencias se descuentan al confirmar</p></div></div>{data.items.length === 0 ? <p className="px-5 py-8 text-xs text-ink-muted">Escanea el código de cada unidad o caja que va a salir.</p> : <div className="divide-y divide-line">{data.items.map((item) => <article key={item.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5"><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{item.product?.name ?? "Producto"}</p><p className="mt-1 font-mono text-[10px] text-ink-muted">{item.scannedCode}</p><p className="mt-1 text-[10px] text-ink-muted">{item.location?.code ?? "Ubicación"} · {item.barcode?.packageLabel ?? "unidad"}</p></div><p className="tabular shrink-0 text-sm font-semibold">{quantity(Number(item.quantity))} <span className="text-[10px] font-normal text-ink-muted">{item.product?.unit ?? "unid."}</span></p>{data.status === "DRAFT" && <RemoveDraftLineButton documentType="dispatch" documentId={data.id} itemId={item.id} />}</article>)}</div>}</section>
     </AppShell>
   );
