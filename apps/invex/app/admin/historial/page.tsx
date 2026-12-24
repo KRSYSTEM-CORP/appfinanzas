@@ -44,7 +44,7 @@ export default async function ApprovalHistoryPage({ searchParams }: {
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><Building2 size={20} /></span>
           <div className="min-w-0">
             <h2 className="break-words text-lg font-semibold">{entry.companyName ?? "Solicitud no disponible"}</h2>
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted"><CalendarDays size={14} />{dateFormat.format(entry.approvedAt)}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted"><CalendarDays size={14} />{entry.hasApprovalDate ? "Aprobada el " : "Última actualización: "}{dateFormat.format(entry.approvedAt)}</p>
           </div>
         </div>
         <div className="mt-4 space-y-2 border-t border-line pt-4 text-sm">

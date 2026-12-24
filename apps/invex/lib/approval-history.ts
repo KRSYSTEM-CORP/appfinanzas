@@ -9,17 +9,21 @@ export async function listInvexApprovalHistory(input: { query?: string; cursor?:
   const admin = await requireInvexPlatformAdmin();
   const query = (input.query ?? "").trim().slice(0, 120);
   const cursor = decodeApprovalCursor(input.cursor);
-  const rows = await withPlatformAdmin(admin.id, (tx) => tx.invexApprovalAudit.findMany({
+  const rows = await withPlatformAdmin(admin.id, (tx) => tx.registrationRequest.findMany({
     where: {
-      action: "APPROVED",
-      ...(query ? { registrationRequest: { is: { companyName: { contains: query, mode: "insensitive" } } } } : {}),
-      ...(cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {}),
+      companyId: { not: null },
+      verifiedAt: { not: null },
+      AND: [
+        { OR: [{ status: "APPROVED" }, { invexApprovalAudits: { some: { action: "APPROVED" } } }] },
+        ...(cursor ? [{ OR: [{ updatedAt: { lt: cursor.at } }, { updatedAt: cursor.at, id: { lt: cursor.id } }] }] : []),
+      ],
+      ...(query ? { companyName: { contains: query, mode: "insensitive" } } : {}),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: PAGE_SIZE + 1,
     select: {
-      id: true, companyId: true, createdAt: true,
-      registrationRequest: { select: { companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true } },
+      id: true, companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true, updatedAt: true,
+      invexApprovalAudits: { where: { action: "APPROVED" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
     },
   }));
   const page = rows.slice(0, PAGE_SIZE);
@@ -28,15 +32,13 @@ export async function listInvexApprovalHistory(input: { query?: string; cursor?:
     query,
     entries: page.map((row) => ({
       id: row.id,
-      companyId: row.companyId,
-      approvedAt: row.createdAt,
-      companyName: row.registrationRequest?.companyName ?? null,
-      contactName: row.registrationRequest
-        ? [row.registrationRequest.ownerFirstName, row.registrationRequest.ownerLastName].filter(Boolean).join(" ")
-        : null,
-      email: row.registrationRequest?.email ?? null,
-      phone: row.registrationRequest?.phone ?? null,
+      approvedAt: row.invexApprovalAudits[0]?.createdAt ?? row.updatedAt,
+      hasApprovalDate: row.invexApprovalAudits.length > 0,
+      companyName: row.companyName,
+      contactName: [row.ownerFirstName, row.ownerLastName].filter(Boolean).join(" "),
+      email: row.email,
+      phone: row.phone,
     })),
-    nextCursor: rows.length > PAGE_SIZE && last ? encodeApprovalCursor(last.createdAt, last.id) : null,
+    nextCursor: rows.length > PAGE_SIZE && last ? encodeApprovalCursor(last.updatedAt, last.id) : null,
   };
 }
