@@ -21,7 +21,7 @@ export function RegistrationTurnstile({
 }: {
   onVerify: (token: string) => void;
 }) {
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const siteKey = process.env.NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY;
   const containerRef = useRef<HTMLDivElement>(null);
   const renderedRef = useRef(false);
   const [scriptLoaded, setScriptLoaded] = useState(false);

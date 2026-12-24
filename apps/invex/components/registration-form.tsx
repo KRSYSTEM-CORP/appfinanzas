@@ -35,7 +35,7 @@ export function RegistrationForm() {
       setError("Acepta las condiciones para continuar con la solicitud.");
       return;
     }
-    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !turnstileToken) {
+    if (process.env.NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY && !turnstileToken) {
       setError("Completa la verificación de seguridad para continuar.");
       return;
     }
@@ -55,11 +55,6 @@ export function RegistrationForm() {
           setTurnstileToken("");
           setTurnstileKey((current) => current + 1);
           return;
-        }
-        try {
-          window.sessionStorage.setItem("invex-pending-email", result.email);
-        } catch {
-          // Email display is optional; the verification id is carried in the URL.
         }
         const query = new URLSearchParams({ verificationId: result.verificationId });
         router.push(`/registro/pendiente?${query.toString()}`);

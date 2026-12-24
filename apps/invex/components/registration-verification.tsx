@@ -2,40 +2,17 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Clock3, LoaderCircle, MailCheck, ShieldCheck } from "lucide-react";
 import { confirmInvexSignupCode, resendInvexSignupCode } from "@/lib/actions";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
-function readPendingEmail() {
-  try {
-    return window.sessionStorage.getItem("invex-pending-email") ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function clearPendingEmail() {
-  try {
-    window.sessionStorage.removeItem("invex-pending-email");
-  } catch {
-    // The verification flow does not depend on browser storage.
-  }
-}
-
 export function RegistrationVerification({ verificationId }: { verificationId: string }) {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [complete, setComplete] = useState(false);
   const [pending, startTransition] = useTransition();
-
-  useEffect(() => {
-    setEmail(readPendingEmail());
-  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -54,7 +31,6 @@ export function RegistrationVerification({ verificationId }: { verificationId: s
           setError(result.error ?? "El código no se pudo verificar.");
           return;
         }
-        clearPendingEmail();
         setComplete(true);
       } catch {
         setError("No pudimos confirmar el código. Intenta de nuevo.");
@@ -85,13 +61,13 @@ export function RegistrationVerification({ verificationId }: { verificationId: s
         <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-green/10 text-green"><Check className="size-7" /></span>
         <div>
           <h3 className="text-lg font-semibold">Solicitud enviada</h3>
-          <p className="mt-2 text-sm leading-6 text-ink-muted">Tu correo quedó confirmado. Un administrador de KR System revisará el acceso de {email ? <span className="font-medium text-ink">{email}</span> : "tu empresa"} y te notificará cuando la solicitud tenga una respuesta.</p>
+          <p className="mt-2 text-sm leading-6 text-ink-muted">Tu correo quedó confirmado. Un administrador de KR System revisará la solicitud de tu empresa y te notificará cuando haya una respuesta.</p>
         </div>
         <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-soft/60 px-4 py-3 text-left">
           <Clock3 className="mt-0.5 size-4 shrink-0 text-amber" />
           <p className="text-xs leading-5 text-ink-muted">El acceso a INVEX estará disponible después de la aprobación. No necesitas crear otra cuenta.</p>
         </div>
-        <Link href="/login" onClick={clearPendingEmail} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-deep">
+        <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-deep">
           Ir al inicio de sesión <ArrowLeft className="size-4 rotate-180" />
         </Link>
       </div>
@@ -103,7 +79,7 @@ export function RegistrationVerification({ verificationId }: { verificationId: s
       <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-soft/60 px-4 py-3">
         <MailCheck className="mt-0.5 size-4 shrink-0 text-brand" />
         <p className="text-xs leading-5 text-ink-muted">
-          Enviamos un código de 6 dígitos{email ? <> a <span className="font-medium text-ink">{email}</span></> : " al correo que registraste"}. Escríbelo para confirmar tu solicitud.
+          Enviamos un código de 6 dígitos al correo que registraste. Escríbelo para confirmar tu solicitud.
         </p>
       </div>
 

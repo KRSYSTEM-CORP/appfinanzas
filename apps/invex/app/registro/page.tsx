@@ -2,8 +2,13 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { RegistrationForm } from "@/components/registration-form";
 import { RegistrationShell } from "@/components/registration-shell";
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
 
-export default function RegistrationPage() {
+export const dynamic = "force-dynamic";
+
+export default async function RegistrationPage() {
+  if (await getSession()) redirect("/");
   return (
     <RegistrationShell
       eyebrow="Acceso a INVEX"

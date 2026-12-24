@@ -18,7 +18,7 @@ Build order: invex-identity → invex-approval → invex-workspace → invex-sto
 - Invex owns customer accounts, companies, roles, approvals and sessions. KR POS credentials, cookies and authorization flags are not accepted by Invex.
 - Invex gets a separate PostgreSQL database and database role on the existing VPS. The app stays an independent container on invex.krsystem-corp.com.
 - No tenant gets operational access while registration is pending.
-- Invex catalogs, branches and stock are fully independent from KR POS. There is no linkage or synchronization.
+- New Invex catalogs, branches and stock are fully independent from KR POS. There is no linkage or synchronization; any legacy history copy is a one-time local snapshot only.
 - Existing KR POS and Invex tables are retained until a verified data copy and rollback window are complete.
 - Production database changes and app deployment require the owner's explicit approval for this new architecture.
 

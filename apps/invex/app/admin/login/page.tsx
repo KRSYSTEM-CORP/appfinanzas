@@ -1,10 +1,13 @@
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
+import { getInvexPlatformAdmin } from "@/lib/admin-auth";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default function InvexPlatformAdminLoginPage() {
+export default async function InvexPlatformAdminLoginPage() {
+  if (await getInvexPlatformAdmin()) redirect("/admin/aprobaciones");
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 sm:px-6">
       <div aria-hidden="true" className="pointer-events-none absolute -left-40 -top-44 size-[520px] rounded-full border border-line/70" />

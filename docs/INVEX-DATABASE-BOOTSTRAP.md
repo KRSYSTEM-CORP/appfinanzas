@@ -16,6 +16,8 @@ Provision the no-login group roles in `apps/invex/prisma/bootstrap/roles.sql` as
 
 The role policies assume the application login inherits exactly its corresponding group role. Do not make an application login a member of `invex_owner`, and do not make `invex_runtime` a table owner or grant it `BYPASSRLS`. The owner/migration role has `BYPASSRLS` so schema operations do not depend on tenant context; it must stay isolated from the service.
 
+Create `kr_invex` separately from `kr_pos`, owned by `invex_owner`. Run `roles.sql` once as a PostgreSQL administrator to create the group roles. Create five login users without embedding passwords in SQL, set each with the interactive `\password` command in `psql`, then grant each user exactly one group role and `CONNECT` to `kr_invex`. The migration login must start its session as `invex_owner` (for example with PostgreSQL startup option `-c role=invex_owner`). Verify that with `SELECT session_user, current_user;` before using the migration URL. Do not add that URL to `/opt/kr/invex/invex.env`.
+
 ## Tenant context and RLS
 
 `withTenant(companyId, ...)` opens one transaction and sets `app.company_id` transaction-locally before any tenant query. It rejects an empty tenant id. Missing context makes the PostgreSQL equality policy evaluate to NULL, so reads and writes fail closed. `Company` is the root record and is scoped by `id`; all other tenant tables are scoped by their `companyId` column.
@@ -43,10 +45,21 @@ The initial migration creates the isolated Invex schema and its RLS policies. It
 To carry the existing Invex history into this database:
 
 1. Keep the currently deployed database and R2 bucket intact while preparing the copy. Take a PostgreSQL backup and record counts for each Invex warehouse/order table.
-2. Pause Invex writes for the final export. Copy existing Invex purchase orders, items, attachments, receipts, dispatches, barcode history, inventory levels, warehouses, locations and stock movements. Preserve operational row IDs and each `objectKey` value. Do not copy invoice bytes into PostgreSQL; keep the private R2 objects where they are.
-3. Import the product and branch catalog into the new local Invex tables. Keep existing tenant/branch/product IDs where possible so historic references and R2 prefixes remain stable. Those values are local identifiers after import, not KR POS foreign keys or live synchronization links.
-4. Do not reuse KR POS password hashes or session credentials. Create a separate Invex owner account with a fresh Invex password. Historical actor ids/names remain scalar audit snapshots and do not require a KR POS User record.
-5. Compare table counts, order totals, attachment `objectKey` values and R2 object availability before switching the app to the new database URLs. Do not delete the source DB or R2 objects during the rollback window.
-6. If rollback is needed before Invex writes reopen, restore the prior service/database configuration. If new writes have already occurred, stop writes and export/reconcile that delta before switching back; do not silently discard post-cutover warehouse activity.
+2. New Invex tenants start with an empty, Invex-owned catalog. Do not copy the full KR POS catalog and do not add ongoing links or synchronization.
+3. If the existing Invex database has purchase or warehouse history, prepare a one-time local snapshot only for the company/branch/product rows that those Invex records reference. Preserve the legacy tenant, branch, product and order IDs when possible so historical joins and existing `objectKey` values remain valid. These are Invex migration snapshots, not a KR POS connection. Review counts and mappings before accepting the copy.
+4. Pause Invex writes for the final export. Copy existing Invex purchase orders, items, attachments, receipts, dispatches, barcode history, inventory levels, warehouses, locations and Invex stock movements. Preserve operational row IDs and each `objectKey` value. Do not copy invoice bytes into PostgreSQL; keep the private R2 objects where they are.
+5. Do not reuse KR POS password hashes or session credentials. Create a separate Invex owner account with a fresh Invex password. Historical actor ids/names remain scalar audit snapshots and do not require a KR POS User record.
+6. Compare table counts, order totals, attachment `objectKey` values and R2 object availability before switching the app to the new database URLs. Do not delete the source DB or R2 objects during the rollback window.
+7. If rollback is needed before Invex writes reopen, restore the prior service/database configuration. If new writes have already occurred, stop writes and export/reconcile that delta before switching back; do not silently discard post-cutover warehouse activity.
+
+## First platform admin
+
+Use the current KR System superadmin email only as the identifier; do not copy the KR POS password hash or session. From a controlled server shell, set `MIGRATION_DATABASE_URL`, `INVEX_BOOTSTRAP_ADMIN_EMAIL` and a new `INVEX_BOOTSTRAP_ADMIN_PASSWORD` (minimum 16 characters), then run:
+
+```sh
+node prisma/bootstrap/create-platform-admin.mjs
+```
+
+Enter the password with a non-echoing prompt and export it only for this one command. The script refuses to overwrite an existing admin, stores only a scrypt hash, and never prints the email, password or hash. Unset the one-time bootstrap variables immediately after it succeeds. The service uses `PLATFORM_ADMIN_DATABASE_URL` for later logins and never receives `MIGRATION_DATABASE_URL`.
 
 The existing shared database and R2 objects are not altered by this schema work. Data transfer, production credentials and cutover need a separate reviewed deployment step.

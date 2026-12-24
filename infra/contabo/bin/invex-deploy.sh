@@ -65,6 +65,14 @@ if [[ "$(stat -c '%a' "$compose_dir/invex.env")" != "600" ]]; then
   echo "El archivo /opt/kr/invex/invex.env debe tener permisos 600." >&2
   exit 2
 fi
+required_env=(DATABASE_URL AUTH_DATABASE_URL SIGNUP_DATABASE_URL PLATFORM_ADMIN_DATABASE_URL INVEX_AUTH_SECRET INVEX_PLATFORM_ADMIN_AUTH_SECRET INVEX_TURNSTILE_SECRET_KEY NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY RESEND_API_KEY INVEX_RESEND_FROM_EMAIL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET)
+for name in "${required_env[@]}"; do
+  if ! grep -Eq "^${name}=.+$" "$compose_dir/invex.env"; then
+    echo "Falta configurar ${name} en /opt/kr/invex/invex.env." >&2
+    exit 2
+  fi
+done
+turnstile_site_key="$(sed -n 's/^NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY=//p' "$compose_dir/invex.env" | head -n 1)"
 
 mkdir -p "$compose_dir"
 had_compose=0
@@ -102,7 +110,7 @@ fi
 rm -rf "$source_dir"
 mkdir -p "$source_dir"
 tar -xzf "/tmp/kr-invex-${tag}.tar.gz" -C "$source_dir"
-docker_run build -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex:${tag}" "$source_dir/apps/invex"
+docker_run build --build-arg "NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY=${turnstile_site_key}" -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex:${tag}" "$source_dir/apps/invex"
 
 if ! TAG="$tag" docker_run compose -f "$compose_file" up -d --no-deps invex; then
   echo "No inició Invex con la etiqueta ${tag}." >&2

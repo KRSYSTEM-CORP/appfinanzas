@@ -47,8 +47,12 @@ export function ProductCreateDialog() {
     setError("");
     try {
       const result = await createInvexProduct(formData);
-      if (!result.success || !result.productId || !result.barcode) {
-        setError(result.error || "No se pudo registrar el producto. Intenta otra vez.");
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      if (!result.productId || !result.barcode) {
+        setError("El producto se registró, pero no recibimos su código. Actualiza la página para continuar.");
         return;
       }
       setCreated({ id: result.productId, barcode: result.barcode, generatedBarcode: Boolean(result.generatedBarcode) });

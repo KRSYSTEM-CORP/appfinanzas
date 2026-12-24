@@ -1,257 +1,653 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { getPrisma } from "@/lib/db";
-import { clearSessionCookie, computePinKey, getSession, hashPassword, pinProblem, setSessionCookie, signBranchTicket, verifyBranchTicket, verifyPassword } from "@/lib/auth";
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { clearSessionCookie, hashPassword, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatformAdminCookie } from "@/lib/admin-auth";
+import { withAuthLoginKey, withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
 import { withTenant } from "@/lib/tenant";
+import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
+import { verifyInvexTurnstileToken } from "@/lib/turnstile";
+import { requireInvexAdmin, requireInvexTeamAdmin } from "@/lib/guards";
 
-const LOGIN_LIMIT = 8;
-const PIN_PERSON_LIMIT = 5;
-const PIN_COMPANY_LIMIT = 30;
 const AUTH_WINDOW_MS = 15 * 60_000;
+const LOGIN_LIMIT = 8;
+const SIGNUP_IP_LIMIT = 8;
+const SIGNUP_CODE_TTL_MS = 10 * 60_000;
+const SIGNUP_CODE_MAX_ATTEMPTS = 5;
+const SIGNUP_RESEND_COOLDOWN_MS = 30_000;
+const GENERIC_SIGNUP_ERROR = "No pudimos iniciar el registro. Revisa los datos o intenta iniciar sesión si ya tienes una cuenta.";
 const INVALID_LOGIN = "Correo o contraseña incorrectos.";
 
-type AttemptResult = { allowed: boolean; retryAfterMinutes: number };
+type ActionResult = { success: boolean; error?: string };
+type SignupCodeResult = { success: true; verificationId: string; email: string } | { success: false; error: string };
+export type LoginResult = { success: true; needsBranch: false } | { success: false; error: string };
+const COMPANY_ROLE_PERMISSIONS = new Set(["invex", "invex-purchases", "invex-codes"]);
 
-async function consumeAttempt(scope: string, identifier: string, maxAttempts: number): Promise<AttemptResult> {
-  const key = `${scope}:${identifier.trim().toLowerCase()}`;
-  const prisma = getPrisma();
-  const row = await prisma.loginAttempt.create({ data: { key }, select: { id: true } });
-  const since = new Date(Date.now() - AUTH_WINDOW_MS);
-  const count = await prisma.loginAttempt.count({ where: { key, createdAt: { gte: since } } });
-  if (count > maxAttempts) {
-    await prisma.loginAttempt.delete({ where: { id: row.id } }).catch(() => undefined);
-    return { allowed: false, retryAfterMinutes: 15 };
+export type CreateInvexProductResult = { success: true; productId: string; barcode: string; generatedBarcode: boolean } | { success: false; error: string };
+
+function normalizeEmail(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+function validEmail(email: string): boolean {
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function productBarcodeSymbology(code: string): "CODE128" | "EAN13" | "EAN8" | "UPC_A" {
+  const validCheckDigit = (digits: string, weightFromLeft: number) => {
+    const body = digits.slice(0, -1);
+    const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? weightFromLeft : weightFromLeft === 3 ? 1 : 3), 0);
+    return (10 - (sum % 10)) % 10 === Number(digits.at(-1));
+  };
+  if (/^\d{13}$/.test(code) && validCheckDigit(code, 1)) return "EAN13";
+  if (/^\d{8}$/.test(code) && validCheckDigit(code, 3)) return "EAN8";
+  if (/^\d{12}$/.test(code) && validCheckDigit(code, 3)) return "UPC_A";
+  return "CODE128";
+}
+
+export async function createInvexProduct(formData: FormData): Promise<CreateInvexProductResult> {
+  const session = await requireInvexAdmin();
+  const branchId = session.branchId;
+  if (!branchId) return { success: false, error: "Tu perfil necesita una sucursal activa para registrar productos." };
+
+  const name = String(formData.get("name") ?? "").trim();
+  const skuInput = String(formData.get("sku") ?? "").trim();
+  const categoryInput = String(formData.get("category") ?? "").trim();
+  const unitInput = String(formData.get("unit") ?? "unidad").trim();
+  const thresholdInput = String(formData.get("lowStockThreshold") ?? "0").trim().replace(",", ".");
+  const barcodeInput = String(formData.get("barcode") ?? "").trim();
+  const generateInternalBarcode = formData.get("generateInternalBarcode") === "on";
+
+  if (name.length < 2 || name.length > 160) return { success: false, error: "El nombre debe tener entre 2 y 160 caracteres." };
+  if (skuInput.length > 100) return { success: false, error: "El SKU no puede superar 100 caracteres." };
+  if (categoryInput.length > 100) return { success: false, error: "La categoría no puede superar 100 caracteres." };
+  if (unitInput.length < 1 || unitInput.length > 30) return { success: false, error: "La unidad debe tener entre 1 y 30 caracteres." };
+  if (!/^\d{1,11}(?:\.\d{1,3})?$/.test(thresholdInput) || Number(thresholdInput) > 99_999_999_999.999) {
+    return { success: false, error: "El mínimo debe ser un número válido con hasta 3 decimales." };
   }
-  return { allowed: true, retryAfterMinutes: 0 };
+  if (barcodeInput.length > 128) return { success: false, error: "El código de barras no puede superar 128 caracteres." };
+  if (barcodeInput.length > 0 && barcodeInput.length < 3) return { success: false, error: "El código de barras debe tener al menos 3 caracteres." };
+  if (!barcodeInput && !generateInternalBarcode) return { success: false, error: "Escanea un código o selecciona crear un código interno para este producto." };
+
+  const sku = skuInput || null;
+  const barcode = barcodeInput || `INVX${randomBytes(6).toString("hex").toUpperCase()}`;
+  const source = barcodeInput ? "MANUFACTURER" : "INTERNAL";
+  const symbology = productBarcodeSymbology(barcode);
+
+  try {
+    const product = await withTenant(session.companyId, async (tx) => {
+      const actor = await tx.user.findFirst({
+        where: { id: session.userId, companyId: session.companyId, status: "ACTIVE" },
+        select: { id: true },
+      });
+      const branch = await tx.branch.findFirst({
+        where: { id: branchId, companyId: session.companyId, isActive: true },
+        select: { id: true },
+      });
+      if (!actor || !branch) throw new Error("La cuenta o sucursal ya no está disponible. Actualiza la página e intenta otra vez.");
+
+      if (await tx.invexProductBarcode.findFirst({ where: { companyId: session.companyId, branchId, barcode }, select: { id: true } })) {
+        throw new Error("Ese código de barras ya está asignado a otro producto de esta sucursal.");
+      }
+
+      const created = await tx.product.create({
+        data: {
+          companyId: session.companyId,
+          branchId,
+          name,
+          sku,
+          category: categoryInput || null,
+          unit: unitInput,
+          lowStockThreshold: new Prisma.Decimal(thresholdInput),
+          trackStock: true,
+          stock: new Prisma.Decimal(0),
+        },
+        select: { id: true },
+      });
+      await tx.invexProductBarcode.create({
+        data: {
+          companyId: session.companyId,
+          branchId,
+          productId: created.id,
+          barcode,
+          symbology,
+          source,
+          packageLabel: unitInput,
+          unitFactor: new Prisma.Decimal(1),
+          isPrimary: true,
+          isActive: true,
+          createdById: actor.id,
+        },
+        select: { id: true },
+      });
+      return created;
+    });
+    revalidatePath("/inventario");
+    revalidatePath("/ordenes");
+    revalidatePath("/codigos");
+    return { success: true, productId: product.id, barcode, generatedBarcode: !barcodeInput };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("código de barras ya está asignado")) return { success: false, error: error.message };
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      const target = "meta" in error && typeof error.meta === "object" && error.meta !== null && "target" in error.meta ? error.meta.target : null;
+      return { success: false, error: Array.isArray(target) && target.includes("sku") ? "Ese SKU ya existe en esta sucursal." : "El código o el SKU ya está registrado en esta sucursal." };
+    }
+    return { success: false, error: error instanceof Error ? error.message : "No pudimos registrar el producto. Intenta de nuevo." };
+  }
+}
+
+function hashVerificationCode(id: string, code: string): string {
+  const secret = process.env.INVEX_AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new Error("INVEX_AUTH_SECRET debe tener al menos 32 caracteres.");
+  return createHmac("sha256", secret).update(`invex-signup:${id}:${code}`).digest("hex");
+}
+
+function verificationCodeMatches(id: string, code: string, storedHash: string): boolean {
+  try {
+    const expected = Buffer.from(hashVerificationCode(id, code), "hex");
+    const received = Buffer.from(storedHash, "hex");
+    return expected.length === received.length && timingSafeEqual(expected, received);
+  } catch {
+    return false;
+  }
+}
+
+async function requestIp(): Promise<string> {
+  const requestHeaders = await headers();
+  return (requestHeaders.get("x-real-ip")?.trim()
+    || requestHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+    || "unknown").slice(0, 128);
+}
+
+async function consumeAttempt(scope: string, identifier: string, maxAttempts: number): Promise<boolean> {
+  const key = `invex:${scope}:${identifier.trim().toLowerCase()}`.slice(0, 250);
+  return withAuthLoginKey(key, async (tx) => {
+    const row = await tx.loginAttempt.create({ data: { key }, select: { id: true } });
+    const count = await tx.loginAttempt.count({ where: { key, createdAt: { gte: new Date(Date.now() - AUTH_WINDOW_MS) } } });
+    if (count <= maxAttempts) return true;
+    await tx.loginAttempt.delete({ where: { id: row.id } }).catch(() => undefined);
+    return false;
+  });
 }
 
 async function clearAttempts(scope: string, identifier: string): Promise<void> {
-  await getPrisma().loginAttempt.deleteMany({ where: { key: `${scope}:${identifier.trim().toLowerCase()}` } });
+  const key = `invex:${scope}:${identifier.trim().toLowerCase()}`.slice(0, 250);
+  await withAuthLoginKey(key, (tx) => tx.loginAttempt.deleteMany({ where: { key } })).catch(() => undefined);
 }
-
-export type LoginResult =
-  | { success: true; needsBranch: false }
-  | { success: true; needsBranch: true; ticket: string; branches: { id: string; name: string }[] }
-  | { success: false; error: string };
 
 export async function login(formData: FormData): Promise<LoginResult> {
-  const emailValue = formData.get("email");
+  const email = normalizeEmail(formData.get("email"));
   const passwordValue = formData.get("password");
-  const email = typeof emailValue === "string" ? emailValue.trim().toLowerCase() : "";
   const password = typeof passwordValue === "string" ? passwordValue : "";
-  if (!email || !email.includes("@") || !password) return { success: false, error: INVALID_LOGIN };
+  if (!validEmail(email) || !password) return { success: false, error: INVALID_LOGIN };
 
-  const requestHeaders = await headers();
-  const clientAddress = requestHeaders.get("x-real-ip")?.trim()
-    || requestHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim()
-    || "unknown";
-  const clientLimit = await consumeAttempt("invex-login-ip", clientAddress.slice(0, 128), 120);
-  if (!clientLimit.allowed) {
-    return { success: false, error: `Demasiados intentos. Espera ${clientLimit.retryAfterMinutes} minutos e intenta de nuevo.` };
-  }
+  const ip = await requestIp();
+  const [ipAllowed, emailAllowed] = await Promise.all([
+    consumeAttempt("login-ip", ip, 120),
+    consumeAttempt("login-email", email, LOGIN_LIMIT),
+  ]);
+  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
 
-  const limit = await consumeAttempt("invex-login", email, LOGIN_LIMIT);
-  if (!limit.allowed) {
-    return { success: false, error: `Demasiados intentos. Espera ${limit.retryAfterMinutes} minutos e intenta de nuevo.` };
-  }
-
-  const user = await getPrisma().user.findUnique({
+  const user = await withAuthUser(email, (tx) => tx.user.findUnique({
     where: { email },
-    select: { id: true, companyId: true, passwordHash: true, status: true, branchId: true },
-  });
-  if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) {
-    return { success: false, error: INVALID_LOGIN };
-  }
-  if (user.status === "PENDING") return { success: false, error: "Tu cuenta todavía está pendiente de aprobación en KR POS." };
-  if (user.status === "SUSPENDED") return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de la empresa." };
+    select: { id: true, companyId: true, passwordHash: true, status: true },
+  }));
+  if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) return { success: false, error: INVALID_LOGIN };
+  if (user.status === "PENDING") return { success: false, error: "La solicitud de tu empresa está pendiente de aprobación por KR System." };
+  if (user.status !== "ACTIVE") return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
 
-  await clearAttempts("invex-login", email);
   const context = await withTenant(user.companyId, async (tx) => {
-    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, enabledFeatures: true } });
-    const enabled = company?.enabledFeatures.includes("invex") ?? false;
-    const branches = enabled ? await tx.branch.findMany({
-      where: { companyId: user.companyId, isActive: true },
-      orderBy: [{ createdAt: "asc" }, { name: "asc" }],
-      select: { id: true, name: true },
-    }) : [];
-    const pinnedBranch = user.branchId
-      ? branches.find((branch) => branch.id === user.branchId) ?? null
-      : null;
-    return { company, enabled, branches, pinnedBranch };
-  });
-
-  if (!context.company) return { success: false, error: INVALID_LOGIN };
-  if (!context.enabled) return { success: false, error: "Invex todavía no está habilitado para esta empresa." };
-  if (user.branchId && !context.pinnedBranch) return { success: false, error: "La sucursal asignada a tu perfil no está disponible." };
-  if (user.branchId || context.branches.length <= 1) {
-    await setSessionCookie({
-      uid: user.id,
-      cid: user.companyId,
-      companyName: context.company.name,
-      bid: context.pinnedBranch?.id ?? context.branches[0]?.id ?? null,
-      lk: true,
+    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true } });
+    const tenantUser = await tx.user.findFirst({
+      where: { id: user.id, companyId: user.companyId, status: "ACTIVE" },
+      select: { role: true, roleId: true, branchId: true },
     });
-    return { success: true, needsBranch: false };
+    const branches = company?.approvalStatus === "APPROVED"
+      ? await tx.branch.findMany({ where: { companyId: user.companyId, isActive: true }, orderBy: [{ createdAt: "asc" }, { name: "asc" }], select: { id: true } })
+      : [];
+    const companyRole = tenantUser?.roleId
+      ? await tx.companyRole.findFirst({ where: { id: tenantUser.roleId, companyId: user.companyId }, select: { permissions: true } })
+      : null;
+    const branchId = tenantUser?.branchId ?? branches[0]?.id ?? null;
+    const permissions = companyRole?.permissions ?? [];
+    const hasAccess = tenantUser?.role === "GERENTE" || permissions.some((permission) => COMPANY_ROLE_PERMISSIONS.has(permission));
+    return { company, tenantUser, branchId, availableBranch: !branchId || branches.some((branch) => branch.id === branchId), hasAccess };
+  });
+  if (!context.company || context.company.approvalStatus !== "APPROVED") {
+    return { success: false, error: "La solicitud de tu empresa todavía espera aprobación por KR System." };
   }
+  if (!context.tenantUser) return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
+  if (!context.hasAccess) return { success: false, error: "Tu cuenta todavía no tiene un módulo autorizado. Contacta al administrador de tu empresa." };
+  if (!context.availableBranch) return { success: false, error: "La sucursal asignada a tu perfil no está disponible." };
 
-  return {
-    success: true,
-    needsBranch: true,
-    ticket: signBranchTicket(user.id, user.companyId),
-    branches: context.branches,
-  };
+  await setSessionCookie({ uid: user.id, cid: user.companyId, companyName: context.company.name, bid: context.branchId });
+  await clearAttempts("login-email", email);
+  return { success: true, needsBranch: false };
 }
 
-export async function completeLogin(ticket: string, branchId: string): Promise<{ success: boolean; error?: string }> {
-  const proof = verifyBranchTicket(ticket);
-  if (!proof) return { success: false, error: "La verificación venció. Inicia sesión otra vez." };
+function rolePermissions(formData: FormData): string[] | null {
+  const permissions = formData.getAll("permissions");
+  if (permissions.some((value) => typeof value !== "string" || !COMPANY_ROLE_PERMISSIONS.has(value))) return null;
+  return [...new Set(permissions as string[])];
+}
 
-  const context = await withTenant(proof.cid, async (tx) => {
-    const user = await tx.user.findFirst({
-      where: { id: proof.uid, companyId: proof.cid, status: "ACTIVE" },
-      select: { id: true, companyId: true, branchId: true },
+export async function createInvexTeamUser(formData: FormData): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const firstName = String(formData.get("firstName") ?? "").trim();
+  const lastName = String(formData.get("lastName") ?? "").trim();
+  const email = normalizeEmail(formData.get("email"));
+  const phone = String(formData.get("phone") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const roleId = String(formData.get("roleId") ?? "").trim();
+  const branchId = String(formData.get("branchId") ?? "").trim();
+  if (firstName.length < 1 || firstName.length > 80 || lastName.length < 1 || lastName.length > 80) return { success: false, error: "Escribe el nombre y apellido del usuario." };
+  if (!validEmail(email)) return { success: false, error: "Escribe un correo válido." };
+  if (phone.length > 40) return { success: false, error: "El teléfono no puede superar 40 caracteres." };
+  if (password.length < 8 || password.length > 128) return { success: false, error: "La contraseña debe tener entre 8 y 128 caracteres." };
+  if (!roleId || !branchId) return { success: false, error: "Selecciona un rol y una sucursal activa." };
+
+  try {
+    const created = await withTenant(session.companyId, async (tx) => {
+      const [role, branch] = await Promise.all([
+        tx.companyRole.findFirst({ where: { id: roleId, companyId: session.companyId }, select: { id: true } }),
+        tx.branch.findFirst({ where: { id: branchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
+      ]);
+      if (!role || !branch) return false;
+      await tx.user.create({
+        data: {
+          email,
+          passwordHash: hashPassword(password),
+          companyId: session.companyId,
+          branchId: branch.id,
+          status: "ACTIVE",
+          role: "VENDEDOR",
+          roleId: role.id,
+          firstName,
+          lastName,
+          phone: phone || null,
+        },
+        select: { id: true },
+      });
+      return true;
     });
-    const company = user ? await tx.company.findUnique({ where: { id: proof.cid }, select: { name: true, enabledFeatures: true } }) : null;
-    const branch = user && company
-      ? await tx.branch.findFirst({ where: { id: branchId, companyId: proof.cid, isActive: true }, select: { id: true } })
-      : null;
-    return { user, company, branch, enabled: company?.enabledFeatures.includes("invex") ?? false };
-  });
-  if (!context.enabled) return { success: false, error: "Invex ya no está habilitado para esta empresa." };
-  if (!context.user || !context.company || !context.branch) return { success: false, error: "No se pudo validar la sucursal. Inicia sesión otra vez." };
-  if (context.user.branchId && context.user.branchId !== context.branch.id) return { success: false, error: "Esa sucursal no corresponde a tu perfil." };
+    if (!created) return { success: false, error: "El rol o la sucursal ya no están disponibles." };
+    return { success: true };
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return { success: false, error: "Ese correo ya tiene una cuenta en Invex." };
+    throw error;
+  }
+}
 
-  await setSessionCookie({ uid: context.user.id, cid: context.user.companyId, companyName: context.company.name, bid: context.branch.id, lk: true });
+export async function updateInvexTeamUserStatus(userId: string, status: "ACTIVE" | "SUSPENDED"): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const id = userId.trim();
+  if (!id || !["ACTIVE", "SUSPENDED"].includes(status)) return { success: false, error: "La cuenta o el estado no son válidos." };
+  if (id === session.userId) return { success: false, error: "No puedes suspender tu propia cuenta." };
+
+  const result = await withTenant(session.companyId, async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
+    const target = await tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } });
+    if (!target || target.status === "PENDING") return "missing" as const;
+    if (status === "SUSPENDED" && target.status === "ACTIVE" && target.role === "GERENTE") {
+      const activeManagers = await tx.user.count({ where: { companyId: session.companyId, role: "GERENTE", status: "ACTIVE" } });
+      if (activeManagers <= 1) return "last-manager" as const;
+    }
+    const updated = await tx.user.updateMany({ where: { id, companyId: session.companyId, status: target.status }, data: { status, tokenVersion: { increment: 1 } } });
+    return updated.count === 1 ? "ok" as const : "changed" as const;
+  });
+  if (result === "missing") return { success: false, error: "No encontramos esa cuenta activa." };
+  if (result === "last-manager") return { success: false, error: "Debe quedar al menos un administrador activo en la empresa." };
+  if (result === "changed") return { success: false, error: "La cuenta cambió mientras guardábamos. Actualiza la página e intenta otra vez." };
   return { success: true };
 }
 
-export type InvexProfile = {
-  id: string;
-  name: string;
-  role: "GERENTE" | "VENDEDOR";
-  roleName: string | null;
-  photoDataUrl: string | null;
-  access: "pin" | "create" | "ask-manager";
-  managerPinReady: boolean;
-};
+export async function updateInvexTeamUserAssignment(userId: string, roleId: string, branchId: string): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const id = userId.trim();
+  const cleanRoleId = roleId.trim();
+  const cleanBranchId = branchId.trim();
+  if (!id || !cleanRoleId || !cleanBranchId) return { success: false, error: "Selecciona un rol y una sucursal válidos." };
+  if (id === session.userId) return { success: false, error: "No puedes cambiar la asignación de tu propia cuenta administradora." };
 
-async function canUseInvex(companyId: string, target: { role: "GERENTE" | "VENDEDOR"; roleId: string | null; isSuperAdmin: boolean }): Promise<boolean> {
-  if (target.isSuperAdmin) return true;
-  if (!target.roleId) return target.role === "GERENTE";
-  return withTenant(companyId, async (tx) => {
-    const role = await tx.companyRole.findFirst({ where: { id: target.roleId!, companyId }, select: { permissions: true } });
-    return role?.permissions.includes("invex") ?? false;
+  const result = await withTenant(session.companyId, async (tx) => {
+    const [target, role, branch] = await Promise.all([
+      tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true } }),
+      tx.companyRole.findFirst({ where: { id: cleanRoleId, companyId: session.companyId }, select: { id: true } }),
+      tx.branch.findFirst({ where: { id: cleanBranchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
+    ]);
+    if (!target || target.status === "PENDING") return "missing" as const;
+    if (!role || !branch) return "invalid-assignment" as const;
+    const updated = await tx.user.updateMany({
+      where: { id, companyId: session.companyId, status: target.status },
+      data: { roleId: role.id, branchId: branch.id, tokenVersion: { increment: 1 } },
+    });
+    return updated.count === 1 ? "ok" as const : "changed" as const;
   });
+  if (result === "missing") return { success: false, error: "No encontramos esa cuenta activa." };
+  if (result === "invalid-assignment") return { success: false, error: "El rol o la sucursal ya no están disponibles." };
+  if (result === "changed") return { success: false, error: "La cuenta cambió mientras guardábamos. Actualiza la página e intenta otra vez." };
+  return { success: true };
 }
 
-async function activateProfile(target: { id: string; role: "GERENTE" | "VENDEDOR"; roleId: string | null; isSuperAdmin: boolean; branchId: string | null }) {
-  const session = await getSession();
-  if (!session || !session.isLocked) return { success: false as const, error: "La sesión de selección de perfil terminó. Inicia sesión otra vez." };
-  const enabled = await withTenant(session.companyId, async (tx) => {
-    const company = await tx.company.findUnique({ where: { id: session.companyId }, select: { enabledFeatures: true } });
-    return company?.enabledFeatures.includes("invex") ?? false;
-  });
-  if (!enabled) return { success: false as const, error: "Invex todavía no está habilitado para esta empresa. Contacta al administrador de KR POS." };
-  const allowed = await canUseInvex(session.companyId, target);
-  if (!allowed) return { success: false as const, error: "Tu perfil no tiene autorización para Invex. Solicita el permiso al administrador de KR POS." };
-
-  const branchId = target.branchId ?? session.branchId;
-  if (branchId) {
-    const available = await withTenant(session.companyId, (tx) =>
-      tx.branch.findFirst({ where: { id: branchId, companyId: session.companyId, isActive: true }, select: { id: true } })
-    );
-    if (!available) return { success: false as const, error: "La sucursal asignada ya no está disponible." };
+export async function createInvexCompanyRole(formData: FormData): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const name = String(formData.get("name") ?? "").trim();
+  const permissions = rolePermissions(formData);
+  if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
+  if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
+  try {
+    await withTenant(session.companyId, (tx) => tx.companyRole.create({
+      data: { companyId: session.companyId, name, permissions },
+      select: { id: true },
+    }));
+    return { success: true };
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return { success: false, error: "Ya existe un rol con ese nombre." };
+    throw error;
   }
-
-  await setSessionCookie({
-    uid: target.id,
-    cid: session.companyId,
-    companyName: session.companyName,
-    bid: branchId,
-    lk: false,
-  });
-  return { success: true as const };
 }
 
-export async function unlockProfile(profileId: string, pin: string): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
-  if (!session || !session.isLocked) return { success: false, error: "La sesión de selección de perfil terminó." };
-  if (!session.featureEnabled) return { success: false, error: "Invex ya no está habilitado para esta empresa." };
-
-  const [personLimit, companyLimit] = await Promise.all([
-    consumeAttempt("invex-pin", profileId, PIN_PERSON_LIMIT),
-    consumeAttempt("invex-pin-company", session.companyId, PIN_COMPANY_LIMIT),
-  ]);
-  if (!personLimit.allowed || !companyLimit.allowed) {
-    return { success: false, error: "Demasiados intentos de PIN. Espera 15 minutos e intenta de nuevo." };
+export async function updateInvexCompanyRole(roleId: string, formData: FormData): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const id = roleId.trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const permissions = rolePermissions(formData);
+  if (!id) return { success: false, error: "El rol no es válido." };
+  if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
+  if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
+  try {
+    const updated = await withTenant(session.companyId, (tx) => tx.companyRole.updateMany({
+      where: { id, companyId: session.companyId },
+      data: { name, permissions },
+    }));
+    if (updated.count !== 1) return { success: false, error: "No encontramos ese rol en tu empresa." };
+    return { success: true };
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return { success: false, error: "Ya existe un rol con ese nombre." };
+    throw error;
   }
-
-  const target = await withTenant(session.companyId, (tx) =>
-    tx.user.findFirst({
-      where: { id: profileId, companyId: session.companyId, status: "ACTIVE" },
-      select: { id: true, role: true, roleId: true, isSuperAdmin: true, pinHash: true, branchId: true },
-    })
-  );
-  if (!target || !target.pinHash || !/^\d{4}$/.test(pin) || !verifyPassword(pin, target.pinHash)) {
-    return { success: false, error: "PIN incorrecto." };
-  }
-
-  await Promise.all([
-    clearAttempts("invex-pin", profileId),
-    clearAttempts("invex-pin-company", session.companyId),
-  ]);
-  return activateProfile(target);
 }
 
-export async function createFirstManagerPin(profileId: string, pin: string, confirmation: string): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
-  if (!session || !session.isLocked) return { success: false, error: "La sesión de selección de perfil terminó." };
-  if (!session.featureEnabled) return { success: false, error: "Invex ya no está habilitado para esta empresa." };
-  if (session.userId !== profileId) return { success: false, error: "Solo puedes crear el PIN del perfil asociado a la cuenta que inició sesión." };
-  if (pin !== confirmation) return { success: false, error: "Los dos PIN no coinciden." };
-  const issue = pinProblem(pin);
-  if (issue) return { success: false, error: issue };
-
-  const limit = await consumeAttempt("invex-pin-create", session.companyId, PIN_COMPANY_LIMIT);
-  if (!limit.allowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
-
+export async function deleteInvexCompanyRole(roleId: string): Promise<ActionResult> {
+  const session = await requireInvexTeamAdmin();
+  const id = roleId.trim();
+  if (!id) return { success: false, error: "El rol no es válido." };
   try {
     const result = await withTenant(session.companyId, async (tx) => {
-      const target = await tx.user.findFirst({
-        where: { id: profileId, companyId: session.companyId, status: "ACTIVE" },
-        select: { id: true, role: true, roleId: true, isSuperAdmin: true, branchId: true, pinHash: true },
+      const role = await tx.companyRole.findFirst({ where: { id, companyId: session.companyId }, select: { id: true } });
+      if (!role) return "missing" as const;
+      const members = await tx.user.count({ where: { companyId: session.companyId, roleId: role.id } });
+      if (members > 0) return "assigned" as const;
+      const deleted = await tx.companyRole.deleteMany({ where: { id: role.id, companyId: session.companyId } });
+      return deleted.count === 1 ? "ok" as const : "changed" as const;
+    });
+    if (result === "missing") return { success: false, error: "No encontramos ese rol en tu empresa." };
+    if (result === "assigned") return { success: false, error: "Asigna primero sus usuarios a otro rol." };
+    if (result === "changed") return { success: false, error: "El rol cambió mientras lo eliminábamos. Actualiza la página." };
+    return { success: true };
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003") return { success: false, error: "Asigna primero sus usuarios a otro rol." };
+    throw error;
+  }
+}
+
+export async function requestInvexSignupCode(formData: FormData): Promise<SignupCodeResult> {
+  const companyName = String(formData.get("companyName") ?? "").trim();
+  const fullName = String(formData.get("fullName") ?? "").trim().replace(/\s+/g, " ");
+  const email = normalizeEmail(formData.get("email"));
+  const phone = String(formData.get("phone") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const turnstileToken = String(formData.get("turnstileToken") ?? "");
+
+  if (companyName.length < 2 || companyName.length > 120) return { success: false, error: "Escribe el nombre de tu empresa (2 a 120 caracteres)." };
+  if (fullName.length < 2 || fullName.length > 120) return { success: false, error: "Escribe tu nombre completo." };
+  if (!validEmail(email)) return { success: false, error: "Escribe un correo válido." };
+  if (phone.length < 5 || phone.length > 40) return { success: false, error: "Escribe un teléfono válido." };
+  if (password.length < 8 || password.length > 128) return { success: false, error: "La contraseña debe tener entre 8 y 128 caracteres." };
+  if (formData.get("acceptedTerms") !== "on") return { success: false, error: "Acepta las condiciones para continuar con la solicitud." };
+
+  const ip = await requestIp();
+  const ipAllowed = await consumeAttempt("signup-ip", ip, SIGNUP_IP_LIMIT);
+  const emailAllowed = await consumeAttempt("signup-email", email, SIGNUP_IP_LIMIT);
+  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiadas solicitudes. Espera e intenta de nuevo." };
+  if (!await verifyInvexTurnstileToken(turnstileToken, ip)) {
+    return { success: false, error: "No pudimos verificar que eres humano. Intenta de nuevo." };
+  }
+
+  const userExists = await withAuthUser(email, (tx) => tx.user.findUnique({ where: { email }, select: { id: true } }));
+  if (userExists) return { success: false, error: GENERIC_SIGNUP_ERROR };
+
+  const previous = await withSignupContext({ email }, (tx) => tx.registrationRequest.findFirst({
+    where: { email, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, verifiedAt: true, companyId: true },
+  }));
+  if (previous?.verifiedAt) return { success: false, error: "Ya recibimos una solicitud de esta empresa. Espera la revisión de KR System." };
+
+  const id = previous?.id ?? randomUUID();
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const expiresAt = new Date(Date.now() + SIGNUP_CODE_TTL_MS);
+  const resendAt = new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS);
+  const passwordHash = hashPassword(password);
+
+  try {
+    if (previous) {
+      await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.update({
+        where: { id },
+        data: { companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date() },
+      }));
+    } else {
+      await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.create({
+        data: { id, companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date() },
+      }));
+    }
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      return { success: false, error: GENERIC_SIGNUP_ERROR };
+    }
+    throw error;
+  }
+
+  const sent = await sendInvexVerificationCode(email, code);
+  if (!sent) return { success: false, error: "No pudimos enviar el código. Intenta de nuevo en unos minutos." };
+  return { success: true, verificationId: id, email };
+}
+
+export async function confirmInvexSignupCode(verificationId: string, code: string): Promise<ActionResult> {
+  const id = verificationId.trim();
+  const normalizedCode = code.trim();
+  if (!/^[\da-f-]{36}$/i.test(id) || !/^\d{6}$/.test(normalizedCode)) return { success: false, error: "El código venció o no es válido. Solicita uno nuevo." };
+
+  try {
+    const result = await withSignupContext({ registrationId: id }, async (tx) => {
+      const claimed = await tx.registrationRequest.updateMany({ where: { id, verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+      if (claimed.count !== 1) return { error: "El código venció o no es válido. Solicita uno nuevo." };
+
+      const request = await tx.registrationRequest.findUnique({ where: { id } });
+      if (!request || request.verifiedAt || request.status !== "PENDING" || !request.codeHash || !verificationCodeMatches(id, normalizedCode, request.codeHash)) {
+        return { error: "El código venció o no es válido. Solicita uno nuevo." };
+      }
+      if (request.companyId) return { error: "Esta solicitud ya fue confirmada. Espera la revisión de KR System." };
+
+      const companyId = randomUUID();
+      await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
+      const company = await tx.company.create({ data: { id: companyId, name: request.companyName, phone: request.phone, approvalStatus: "PENDING" }, select: { id: true, name: true } });
+      const branch = await tx.branch.create({ data: { companyId, name: "Principal", isActive: true }, select: { id: true } });
+      const companyRole = await tx.companyRole.create({
+        data: { companyId, name: "Administrador", permissions: ["invex", "invex-purchases", "invex-codes"] },
+        select: { id: true },
       });
-      if (!target || target.role !== "GERENTE" || target.pinHash) return { error: "Este perfil no puede crear su PIN aquí." };
-      const role = target.roleId
-        ? await tx.companyRole.findFirst({ where: { id: target.roleId, companyId: session.companyId }, select: { permissions: true } })
-        : null;
-      const allowed = target.isSuperAdmin || (!target.roleId && target.role === "GERENTE") || (role?.permissions.includes("invex") ?? false);
-      if (!allowed) return { error: "Tu perfil no tiene autorización para Invex. Solicita el permiso al administrador de KR POS." };
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-first-manager-pin:${session.companyId}`}))`;
-      const managerPins = await tx.user.count({ where: { companyId: session.companyId, role: "GERENTE", pinHash: { not: null } } });
-      if (managerPins > 0) return { error: "Ya existe un PIN de gerente. Pídele a un gerente que asigne el tuyo desde KR POS." };
-      await tx.user.update({
-        where: { id: target.id },
-        data: { pinHash: hashPassword(pin), pinKey: computePinKey(session.companyId, pin) },
+      await tx.$executeRaw`SELECT set_config('app.registration_email', ${request.email}, true)`;
+      await tx.user.create({
+        data: {
+          email: request.email,
+          passwordHash: request.passwordHash,
+          companyId,
+          branchId: branch.id,
+          status: "PENDING",
+          role: "GERENTE",
+          roleId: companyRole.id,
+          firstName: request.ownerFirstName,
+          lastName: request.ownerLastName,
+          phone: request.phone,
+        },
+        select: { id: true },
       });
-      return { target };
+      const warehouse = await tx.invexWarehouse.create({
+        data: { companyId, branchId: branch.id, name: "Almacén principal", code: "MAIN", isDefault: true, isActive: true },
+        select: { id: true },
+      });
+      await tx.invexLocation.create({
+        data: { companyId, branchId: branch.id, warehouseId: warehouse.id, code: "GENERAL", description: "Ubicación general", isDefault: true, isActive: true },
+        select: { id: true },
+      });
+      await tx.registrationRequest.update({ where: { id }, data: { verifiedAt: new Date(), companyId }, select: { id: true } });
+      return { companyId: company.id };
     });
     if ("error" in result) return { success: false, error: result.error };
-    const activated = await activateProfile(result.target);
-    if (!activated.success) return activated;
-    await clearAttempts("invex-pin-create", session.companyId);
     return { success: true };
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
-      return { success: false, error: "Ese PIN ya pertenece a otro perfil. Elige otro." };
+      return { success: false, error: "No pudimos finalizar el registro. Inicia sesión si ya tienes una cuenta o contacta a KR System." };
     }
     throw error;
   }
 }
 
+export async function resendInvexSignupCode(verificationId: string): Promise<ActionResult> {
+  const id = verificationId.trim();
+  if (!/^[\da-f-]{36}$/i.test(id)) return { success: false, error: "Esta verificación venció. Vuelve a empezar el registro." };
+  if (!await consumeAttempt("signup-resend", id, 10)) return { success: false, error: "Solicitaste demasiados códigos. Espera 15 minutos e intenta de nuevo." };
+  const request = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.findUnique({ where: { id } }));
+  if (!request || request.verifiedAt || request.status !== "PENDING" || request.companyId) {
+    return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };
+  }
+  if (request.resendAt && request.resendAt > new Date()) return { success: false, error: "Espera unos segundos antes de pedir otro código." };
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const updated = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.updateMany({
+    where: { id, verifiedAt: null, status: "PENDING", companyId: null },
+    data: { codeHash: hashVerificationCode(id, code), expiresAt: new Date(Date.now() + SIGNUP_CODE_TTL_MS), attempts: 0, resendAt: new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS) },
+  }));
+  if (updated.count !== 1) return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };
+  const sent = await sendInvexVerificationCode(request.email, code);
+  if (!sent) return { success: false, error: "No pudimos enviar el código. Intenta de nuevo en unos minutos." };
+  return { success: true };
+}
+
+export async function loginInvexPlatformAdmin(formData: FormData): Promise<ActionResult> {
+  const email = normalizeEmail(formData.get("email"));
+  const passwordValue = formData.get("password");
+  const password = typeof passwordValue === "string" ? passwordValue : "";
+  if (!validEmail(email) || !password) return { success: false, error: INVALID_LOGIN };
+  const ip = await requestIp();
+  const [ipAllowed, emailAllowed] = await Promise.all([
+    consumeAttempt("admin-login-ip", ip, 40),
+    consumeAttempt("admin-login-email", email, LOGIN_LIMIT),
+  ]);
+  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
+
+  const admin = await withAuthPlatformAdmin(email, (tx) => tx.platformAdmin.findUnique({
+    where: { email },
+    select: { id: true, passwordHash: true, status: true },
+  }));
+  if (!admin || admin.status !== "ACTIVE" || !verifyPassword(password, admin.passwordHash)) return { success: false, error: INVALID_LOGIN };
+
+  await setInvexPlatformAdminCookie(admin.id);
+  await clearAttempts("admin-login-email", email);
+  return { success: true };
+}
+
+export async function listInvexRegistrationRequests(): Promise<Array<{
+  id: string;
+  companyName: string;
+  ownerName: string;
+  email: string;
+  phone: string | null;
+  submittedAt: Date;
+  status: string;
+}>> {
+  const admin = await requireInvexPlatformAdmin();
+  const rows = await withPlatformAdmin(admin.id, (tx) => tx.registrationRequest.findMany({
+    where: { verifiedAt: { not: null }, companyId: { not: null }, status: "PENDING" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true, createdAt: true, status: true },
+  }));
+  return rows.map((row) => ({
+    id: row.id,
+    companyName: row.companyName,
+    ownerName: [row.ownerFirstName, row.ownerLastName].filter(Boolean).join(" "),
+    email: row.email,
+    phone: row.phone,
+    submittedAt: row.createdAt,
+    status: row.status,
+  }));
+}
+
+export async function reviewInvexRegistration(
+  requestId: string,
+  decision: "APPROVE" | "REJECT" | "SUSPEND",
+  reason: string,
+): Promise<ActionResult> {
+  const admin = await requireInvexPlatformAdmin();
+  const id = requestId.trim();
+  const cleanReason = reason.trim();
+  if (!id) return { success: false, error: "La solicitud no es válida." };
+  if (!["APPROVE", "REJECT", "SUSPEND"].includes(decision)) return { success: false, error: "La decisión no es válida." };
+  if (decision !== "APPROVE" && (cleanReason.length < 5 || cleanReason.length > 500)) return { success: false, error: "Escribe un motivo de 5 a 500 caracteres." };
+
+  const status: "APPROVED" | "REJECTED" | "SUSPENDED" = decision === "APPROVE" ? "APPROVED" : decision === "REJECT" ? "REJECTED" : "SUSPENDED";
+  let notice: { email: string; companyName: string } | null = null;
+  try {
+    notice = await withPlatformAdmin(admin.id, async (tx) => {
+      const request = await tx.registrationRequest.findFirst({
+        where: { id, verifiedAt: { not: null }, companyId: { not: null }, status: "PENDING" },
+        select: { id: true, companyId: true, email: true, companyName: true },
+      });
+      if (!request?.companyId) return null;
+      const changed = await tx.company.updateMany({
+        where: { id: request.companyId, approvalStatus: "PENDING" },
+        data: {
+          approvalStatus: status,
+          ...(decision === "APPROVE" ? { approvedByAdminId: admin.id, approvedAt: new Date(), rejectedByAdminId: null, rejectedAt: null, rejectionReason: null } : {}),
+          ...(decision === "REJECT" ? { rejectedByAdminId: admin.id, rejectedAt: new Date(), rejectionReason: cleanReason } : {}),
+          ...(decision === "SUSPEND" ? { suspendedByAdminId: admin.id, suspendedAt: new Date(), suspensionReason: cleanReason } : {}),
+        },
+      });
+      if (changed.count !== 1) return null;
+      await tx.user.updateMany({ where: { companyId: request.companyId, email: request.email }, data: { status: decision === "APPROVE" ? "ACTIVE" : "SUSPENDED" } });
+      await tx.registrationRequest.update({ where: { id: request.id }, data: { status }, select: { id: true } });
+      await tx.invexApprovalAudit.create({
+        data: {
+          companyId: request.companyId,
+          platformAdminId: admin.id,
+          registrationRequestId: request.id,
+          action: status,
+          reason: decision === "APPROVE" ? null : cleanReason,
+        },
+        select: { id: true },
+      });
+      return { email: request.email, companyName: request.companyName };
+    });
+  } catch {
+    return { success: false, error: "No pudimos guardar la decisión. Actualiza la página e intenta de nuevo." };
+  }
+  if (!notice) return { success: false, error: "La solicitud ya fue revisada o no está disponible." };
+
+  await sendInvexApprovalNotice(notice.email, notice.companyName, decision === "APPROVE", cleanReason);
+  return { success: true };
+}
+
 export async function logout(): Promise<never> {
   await clearSessionCookie();
   redirect("/login");
+}
+
+export async function logoutInvexPlatformAdmin(): Promise<never> {
+  await clearInvexPlatformAdminCookie();
+  redirect("/admin/login");
 }

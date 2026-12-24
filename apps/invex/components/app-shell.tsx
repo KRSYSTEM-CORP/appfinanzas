@@ -14,21 +14,27 @@ import { InvexLogo } from "@/components/invex-logo";
 import { logout } from "@/lib/actions";
 import type { InvexSession } from "@/lib/auth";
 
-type ModuleLink = { href: string; label: string; icon: typeof Boxes; admin?: boolean; teamAdmin?: boolean };
+type ModuleLink = { href: string; label: string; icon: typeof Boxes; admin?: boolean; warehouse?: boolean; codes?: boolean; teamAdmin?: boolean };
 
 const modules: ModuleLink[] = [
-  { href: "/inventario", label: "Almacén", icon: Boxes, admin: false },
+  { href: "/inventario", label: "Almacén", icon: Boxes, warehouse: true },
   { href: "/ordenes", label: "Órdenes de compra", icon: ClipboardList, admin: true },
   { href: "/recepciones", label: "Entradas", icon: ArrowDownToLine, admin: true },
-  { href: "/salidas", label: "Salidas", icon: ArrowUpFromLine, admin: false },
-  { href: "/codigos", label: "Códigos", icon: Barcode, admin: false },
+  { href: "/salidas", label: "Salidas", icon: ArrowUpFromLine, warehouse: true },
+  { href: "/codigos", label: "Códigos", icon: Barcode, codes: true },
   { href: "/reportes", label: "Reportes", icon: BarChart3, admin: true },
   { href: "/equipo", label: "Equipo", icon: UsersRound, teamAdmin: true },
 ];
 
 export function AppShell({ session, active, children }: { session: InvexSession; active: string; children: ReactNode }) {
   const isAdmin = session.canManagePurchases;
-  const visibleModules = modules.filter((module) => (!module.admin || isAdmin) && (!module.teamAdmin || session.role === "GERENTE"));
+  const homeHref = session.canManageWarehouse ? "/inventario" : session.canManagePurchases ? "/ordenes" : "/codigos";
+  const visibleModules = modules.filter((module) =>
+    (!module.admin || isAdmin)
+    && (!module.warehouse || session.canManageWarehouse)
+    && (!module.codes || session.canManageWarehouse || session.canManagePurchases || session.canManageBarcodes)
+    && (!module.teamAdmin || session.canManageTeam)
+  );
   const profile = session.roleName ?? (isAdmin ? "Gerente" : "Almacenista");
 
   return (
@@ -36,7 +42,7 @@ export function AppShell({ session, active, children }: { session: InvexSession;
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex h-[64px] max-w-[1480px] items-center justify-between gap-4 px-4 sm:h-[70px] sm:px-6 lg:px-10">
           <div className="flex min-w-0 items-center gap-4">
-            <Link href="/inventario" aria-label="Invex, ir al almacén"><InvexLogo compact /></Link>
+            <Link href={homeHref} aria-label="Invex, ir al módulo principal"><InvexLogo compact /></Link>
             <span className="hidden h-8 w-px bg-line md:block" />
             <div className="hidden min-w-0 md:block">
               <p className="max-w-[240px] truncate text-xs font-semibold">{session.companyName}</p>

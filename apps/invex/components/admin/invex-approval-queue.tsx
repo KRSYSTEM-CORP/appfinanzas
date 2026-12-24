@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Building2, Check, CheckCircle2, Clock3, LoaderCircle, Mail, Phone, Search, ShieldAlert, UserRound, X } from "lucide-react";
+import { AlertCircle, Building2, Check, CheckCircle2, Clock3, LoaderCircle, Mail, Phone, Search, ShieldAlert, ShieldCheck, UserRound, X } from "lucide-react";
 import { reviewInvexRegistration } from "@/lib/actions";
 
 export type InvexRegistrationRequestSummary = {

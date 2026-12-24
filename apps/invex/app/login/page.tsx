@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   const session = await getSession();
-  if (session) redirect(session.isLocked && session.featureEnabled ? "/profiles" : session.hasInvex ? "/" : "/acceso-denegado");
+  if (session) redirect("/");
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-8 sm:px-6">
@@ -21,7 +21,7 @@ export default async function LoginPage() {
           <div className="max-w-[340px] pb-5">
             <span className="mb-5 grid size-12 place-items-center rounded-2xl border border-white/20 bg-white/10"><Boxes className="size-5" /></span>
             <h1 className="text-[32px] font-semibold leading-[1.12] tracking-tight">Una vista clara<br />de cada existencia.</h1>
-            <p className="mt-4 text-sm leading-6 text-white/70">Consulta tus productos y sucursales con la misma cuenta de KR POS.</p>
+            <p className="mt-4 text-sm leading-6 text-white/70">Tu almacén, tus órdenes y tus datos viven en un espacio propio.</p>
           </div>
           <div className="flex items-center gap-2 text-[11px] text-white/65"><ShieldCheck className="size-4" />Acceso por empresa y perfil</div>
         </section>
@@ -34,7 +34,7 @@ export default async function LoginPage() {
             <Link href="/registro" className="font-medium text-brand underline underline-offset-4">Regístrala aquí</Link>.
             {" "}El acceso requiere aprobación de KR System.
           </p>
-          <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5" />Tus datos permanecen aislados por empresa</div>
+          <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5" />Cuenta y datos independientes de KR POS</div>
           <p className="mt-8 text-center text-[10px] text-ink-muted/80">Invex mantiene sus cuentas y operaciones por separado <ArrowRight className="mx-1 inline size-3" /> cada solicitud requiere aprobación</p>
         </section>
       </div>

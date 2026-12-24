@@ -2,10 +2,9 @@ import "server-only";
 import { cache } from "react";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { getPrisma } from "@/lib/db";
 import { withTenant } from "@/lib/tenant";
 
-export const SESSION_COOKIE_NAME = "session";
+export const SESSION_COOKIE_NAME = "invex_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 export type SessionPayload = {
@@ -31,13 +30,15 @@ export type InvexSession = {
   featureEnabled: boolean;
   isLocked: boolean;
   hasInvex: boolean;
+  canManageWarehouse: boolean;
   canManagePurchases: boolean;
   canManageBarcodes: boolean;
+  canManageTeam: boolean;
 };
 
 function authSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("AUTH_SECRET no está configurada para Invex.");
+  const secret = process.env.INVEX_AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new Error("INVEX_AUTH_SECRET debe tener al menos 32 caracteres.");
   return secret;
 }
 
@@ -46,10 +47,7 @@ function sign(data: string): string {
 }
 
 export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
-  const full: SessionPayload = {
-    ...payload,
-    exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000,
-  };
+  const full: SessionPayload = { ...payload, exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 };
   const data = Buffer.from(JSON.stringify(full)).toString("base64url");
   return `${data}.${sign(data)}`;
 }
@@ -57,12 +55,10 @@ export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
 export function verifySessionToken(token: string): SessionPayload | null {
   const [data, signature] = token.split(".");
   if (!data || !signature) return null;
-
   try {
     const expected = Buffer.from(sign(data));
     const received = Buffer.from(signature);
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
-
     const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as Partial<SessionPayload>;
     if (
       typeof parsed.uid !== "string" ||
@@ -72,7 +68,6 @@ export function verifySessionToken(token: string): SessionPayload | null {
       typeof parsed.exp !== "number" ||
       parsed.exp < Date.now()
     ) return null;
-
     return parsed as SessionPayload;
   } catch {
     return null;
@@ -94,12 +89,7 @@ export function verifyBranchTicket(ticket: string): BranchTicketPayload | null {
     const received = Buffer.from(signature);
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
     const payload = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as Partial<BranchTicketPayload>;
-    if (
-      typeof payload.uid !== "string" ||
-      typeof payload.cid !== "string" ||
-      typeof payload.exp !== "number" ||
-      payload.exp < Date.now()
-    ) return null;
+    if (typeof payload.uid !== "string" || typeof payload.cid !== "string" || typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
     return payload as BranchTicketPayload;
   } catch {
     return null;
@@ -107,13 +97,19 @@ export function verifyBranchTicket(ticket: string): BranchTicketPayload | null {
 }
 
 export async function setSessionCookie(payload: Omit<SessionPayload, "exp" | "tv"> & { tv?: number }) {
-  const user = await getPrisma().user.findFirst({
-    where: { id: payload.uid, companyId: payload.cid },
-    select: { tokenVersion: true },
+  const context = await withTenant(payload.cid, async (tx) => {
+    const user = await tx.user.findFirst({
+      where: { id: payload.uid, companyId: payload.cid, status: "ACTIVE" },
+      select: { tokenVersion: true },
+    });
+    const company = await tx.company.findUnique({ where: { id: payload.cid }, select: { approvalStatus: true } });
+    return { user, company };
   });
-  if (!user) throw new Error("El perfil de acceso ya no está disponible.");
+  if (!context.user || context.company?.approvalStatus !== "APPROVED") {
+    throw new Error("El acceso todavía no está aprobado o fue suspendido.");
+  }
 
-  const token = signSessionToken({ ...payload, tv: payload.tv ?? user.tokenVersion });
+  const token = signSessionToken({ ...payload, tv: payload.tv ?? context.user.tokenVersion });
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -143,10 +139,8 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
         id: true,
         companyId: true,
         branchId: true,
-        status: true,
         role: true,
         roleId: true,
-        isSuperAdmin: true,
         tokenVersion: true,
         firstName: true,
         lastName: true,
@@ -155,8 +149,8 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
     });
     if (!user || (payload.tv ?? 0) !== user.tokenVersion) return null;
 
-    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, enabledFeatures: true } });
-    if (!company) return null;
+    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true } });
+    if (!company || company.approvalStatus !== "APPROVED") return null;
 
     const branchId = user.branchId ?? payload.bid;
     const branch = branchId
@@ -165,24 +159,13 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
     if (branchId && !branch) return null;
 
     const companyRole = user.roleId
-      ? await tx.companyRole.findFirst({
-          where: { id: user.roleId, companyId: user.companyId },
-          select: { name: true, permissions: true },
-        })
+      ? await tx.companyRole.findFirst({ where: { id: user.roleId, companyId: user.companyId }, select: { name: true, permissions: true } })
       : null;
-    const roleName = companyRole?.name ?? null;
-    const rolePermissions = companyRole?.permissions ?? [];
-    const hasInvexPermission = user.isSuperAdmin || (user.roleId
-      ? rolePermissions.includes("invex")
-      : user.role === "GERENTE");
-    const canManagePurchases = user.isSuperAdmin || (user.roleId
-      ? rolePermissions.includes("invex-purchases")
-      : user.role === "GERENTE");
-    const canManageBarcodes = user.isSuperAdmin || (user.roleId
-      ? rolePermissions.includes("invex-codes")
-      : user.role === "GERENTE");
-
-    const featureEnabled = company.enabledFeatures.includes("invex");
+    const permissions = companyRole?.permissions ?? [];
+    const manager = user.role === "GERENTE";
+    const canManageWarehouse = manager || permissions.includes("invex");
+    const canManagePurchases = manager || permissions.includes("invex-purchases");
+    const canManageBarcodes = manager || permissions.includes("invex-codes");
 
     return {
       userId: user.id,
@@ -192,13 +175,15 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
       branchId: branch?.id ?? null,
       branchName: branch?.name ?? null,
       role: user.role,
-      roleName,
-      isSuperAdmin: user.isSuperAdmin,
-      featureEnabled,
-      isLocked: payload.lk === true,
-      hasInvex: featureEnabled && hasInvexPermission,
-      canManagePurchases: featureEnabled && canManagePurchases,
-      canManageBarcodes: featureEnabled && canManageBarcodes,
+      roleName: companyRole?.name ?? null,
+      isSuperAdmin: false,
+      featureEnabled: true,
+      isLocked: false,
+      hasInvex: canManageWarehouse || canManagePurchases || canManageBarcodes,
+      canManageWarehouse,
+      canManagePurchases,
+      canManageBarcodes,
+      canManageTeam: manager,
     };
   });
 });
@@ -227,8 +212,6 @@ export function computePinKey(companyId: string, pin: string): string {
 export function pinProblem(pin: string): string | null {
   if (!/^\d{4}$/.test(pin)) return "El PIN debe tener 4 números.";
   if (/^(\d)\1+$/.test(pin)) return "El PIN no puede repetir el mismo número.";
-  if ("01234567890123456789".includes(pin) || "98765432109876543210".includes(pin)) {
-    return "El PIN no puede ser una secuencia.";
-  }
+  if ("01234567890123456789".includes(pin) || "98765432109876543210".includes(pin)) return "El PIN no puede ser una secuencia.";
   return null;
 }

@@ -1,7 +1,7 @@
-import { ClipboardCheck, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, LogOut, ShieldCheck } from "lucide-react";
 import { InvexApprovalQueue } from "@/components/admin/invex-approval-queue";
 import { requireInvexPlatformAdmin } from "@/lib/admin-auth";
-import { listInvexRegistrationRequests } from "@/lib/actions";
+import { listInvexRegistrationRequests, logoutInvexPlatformAdmin } from "@/lib/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +17,14 @@ export default async function InvexApprovalsPage() {
           <h1 className="text-[30px] font-semibold tracking-tight sm:text-[38px]">Solicitudes de acceso</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">Revisa las empresas registradas en Invex y decide cuándo pueden acceder a su espacio independiente.</p>
         </div>
-        <div className="inline-flex w-fit items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm shadow-sm">
-          <span className="grid size-8 place-items-center rounded-xl bg-brand/10 text-brand"><ClipboardCheck className="size-4" /></span>
-          <span><strong className="block text-base leading-5 tabular">{requests.length}</strong><span className="text-[11px] text-ink-muted">pendientes</span></span>
+        <div className="flex w-fit items-center gap-3">
+          <div className="inline-flex items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm shadow-sm">
+            <span className="grid size-8 place-items-center rounded-xl bg-brand/10 text-brand"><ClipboardCheck className="size-4" /></span>
+            <span><strong className="block text-base leading-5 tabular">{requests.length}</strong><span className="text-[11px] text-ink-muted">pendientes</span></span>
+          </div>
+          <form action={logoutInvexPlatformAdmin}>
+            <button className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-medium text-ink-muted transition hover:bg-surface-soft hover:text-ink"><LogOut className="size-4" />Salir</button>
+          </form>
         </div>
       </header>
       <InvexApprovalQueue requests={requests} />

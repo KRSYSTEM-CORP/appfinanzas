@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { requireInvexAdmin, requireInvexCodeAdmin, requireInvexSession } from "@/lib/guards";
+import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, requireInvexWarehouse } from "@/lib/guards";
 import { InvoiceFileValidationError, verifyInvoiceObject } from "@/lib/r2";
 import { withTenant } from "@/lib/tenant";
 
@@ -89,7 +89,7 @@ async function assertAggregateMatches(
   });
   const levelTotal = new Prisma.Decimal(total._sum.quantity ?? 0).toDecimalPlaces(3);
   if (!levelTotal.equals(input.stock.toDecimalPlaces(3))) {
-    throw new Error("Las existencias por ubicación no coinciden con KR POS. Solicita una conciliación antes de continuar.");
+    throw new Error("Las existencias por ubicación no coinciden con el inventario general de Invex. Solicita una conciliación antes de continuar.");
   }
 }
 
@@ -317,7 +317,11 @@ export async function recordBarcodeScan(input: {
   context: ScanContext;
   source: ScanSource;
 }): Promise<BarcodeScanResult> {
-  const session = input.context === "RECEIVING" ? await requireInvexAdmin() : await requireInvexSession();
+  const session = input.context === "RECEIVING"
+    ? await requireInvexAdmin()
+    : input.context === "DISPATCH"
+      ? await requireInvexWarehouse()
+      : await requireInvexBarcodeAccess();
   const branchId = branchIdOrThrow(session.branchId);
   const code = input.code.trim().slice(0, 128);
   if (!code || !["RECEIVING", "DISPATCH", "LOOKUP"].includes(input.context) || !["CAMERA", "SCANNER"].includes(input.source)) {
@@ -628,7 +632,7 @@ export async function removeReceiptItem(receiptId: string, itemId: string): Prom
 }
 
 export async function createDispatch(input: { warehouseId?: string; reason?: string }): Promise<ActionResult> {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   try {
     const id = await withTenant(session.companyId, async (tx) => {
@@ -655,7 +659,7 @@ export async function createDispatch(input: { warehouseId?: string; reason?: str
 }
 
 export async function addDispatchScan(input: { dispatchId: string; code: string; packageCount: string; locationId?: string }): Promise<ActionResult> {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   const packageCountMilli = parseMilli(input.packageCount);
   if (packageCountMilli === null) return { ok: false, error: "Indica una cantidad válida mayor que cero." };
@@ -729,7 +733,7 @@ export async function addDispatchScan(input: { dispatchId: string; code: string;
 }
 
 export async function confirmDispatch(dispatchId: string): Promise<ActionResult> {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   try {
     await withTenant(session.companyId, async (tx) => {
@@ -840,7 +844,7 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
 }
 
 export async function removeDispatchItem(dispatchId: string, itemId: string): Promise<ActionResult> {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   try {
     await withTenant(session.companyId, async (tx) => {

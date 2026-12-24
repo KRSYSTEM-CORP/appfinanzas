@@ -7,6 +7,8 @@ RUN npm ci
 FROM node:22-alpine AS builder
 RUN apk add --no-cache openssl
 WORKDIR /app
+ARG NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY
+ENV NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

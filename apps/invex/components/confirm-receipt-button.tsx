@@ -10,7 +10,7 @@ export function ConfirmReceiptButton({ receiptId }: { receiptId: string }) {
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   function confirm() {
-    if (!window.confirm("¿Confirmar la entrada? Las existencias de KR POS se actualizarán ahora.")) return;
+    if (!window.confirm("¿Confirmar la entrada? Las existencias de Invex se actualizarán ahora.")) return;
     setError("");
     startTransition(async () => {
       try {
