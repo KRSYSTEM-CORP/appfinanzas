@@ -115,7 +115,7 @@ async function readLegacySnapshot(source) {
     ...identifiersFrom(data.scanEvents, ["scannedById"]),
   ]);
   const usersResult = await source.query(
-    `SELECT "id", "email", "companyId", "branchId", "firstName", "lastName", "phone", "role", "roleId", "createdAt", "isSuperAdmin"
+    `SELECT "id", "email", "companyId", "branchId", "firstName", "lastName", "role", "roleId", "createdAt", "isSuperAdmin"
        FROM public."User"
       WHERE "companyId" = ANY($1::text[])
         AND NOT "isSuperAdmin"
@@ -218,7 +218,7 @@ function normalizeRows(snapshot) {
       isSuperAdmin: false,
       firstName: row.firstName,
       lastName: row.lastName,
-      phone: row.phone,
+      phone: null,
       photoDataUrl: null,
       role: row.role === "GERENTE" ? "GERENTE" : "VENDEDOR",
       roleId: allowedRoleIds.has(row.roleId) ? row.roleId : null,
