@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { getInvexPlatformAdmin } from "@/lib/admin-auth";
 import { requireInvexSession } from "@/lib/guards";
 import { dashboardPeriods, dashboardWindow, dayKey } from "@/lib/dashboard-period";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const number = (n: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(n);
@@ -24,7 +24,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const window = dashboardWindow(params);
   const branchId = session.branchId;
-  const data = !branchId ? null : await withTenant(session.companyId, async (tx) => {
+  const data = !branchId ? null : await withActiveTenant(session, async (tx) => {
     const scope = { companyId: session.companyId, branchId };
     const [products, stock, low, locations, levels, warehouses, units, receipts, dispatches, orders] = await Promise.all([
       session.canManageWarehouse ? tx.product.count({ where: { ...scope, isActive: true, trackStock: true } }) : Promise.resolve(0),
@@ -40,7 +40,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       }) : Promise.resolve([]),
       session.canManageWarehouse && !window.invalid ? tx.invexDispatch.findMany({
         where: { ...scope, status: "CONFIRMED", confirmedAt: { gte: window.timestampStart, lt: window.timestampEnd } },
-        orderBy: { confirmedAt: "desc" }, take: 5, select: { id: true, reference: true, confirmedAt: true },
+        orderBy: { confirmedAt: "desc" }, take: 5, select: { id: true, sequenceNumber: true, confirmedAt: true },
       }) : Promise.resolve([]),
       session.canManagePurchases && !window.invalid ? tx.invexPurchaseOrder.groupBy({
         by: ["orderDate"], where: { ...scope, cancelledAt: null, orderDate: { gte: window.start, lt: window.end } }, _count: { _all: true },
@@ -74,7 +74,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const singleUnit = data?.units.length === 1 ? data.units[0].unit : null;
   const activity = [
     ...(data?.receipts ?? []).map((row) => ({ ...row, type: "Entrada" as const, href: `/recepciones/${row.id}` })),
-    ...(data?.dispatches ?? []).map((row) => ({ ...row, type: "Salida" as const, href: `/salidas/${row.id}` })),
+    ...(data?.dispatches ?? []).map((row) => ({ ...row, reference: `Salida #${row.sequenceNumber}`, type: "Salida" as const, href: `/salidas/${row.id}` })),
   ].filter((row) => row.confirmedAt).sort((a, b) => b.confirmedAt!.getTime() - a.confirmedAt!.getTime()).slice(0, 5);
   const bars = window.buckets.map((bucket) => ({
     ...bucket,

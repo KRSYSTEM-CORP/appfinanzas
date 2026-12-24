@@ -39,13 +39,17 @@ Una misma presentación puede representar varias unidades. Si una caja contiene 
 
 Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdenes activas. Puedes consultarla en **Ver eliminadas**. Si tiene recepciones confirmadas, se conserva para proteger el historial del almacén. Las recepciones pendientes se cancelan al eliminar la orden.
 
-## Salidas
+## Salidas y firma
 
-1. En el teléfono, pulsa **Escanear**. Selecciona el almacén y una salida pendiente o nueva, y abre la cámara. También puedes entrar en **Salidas** y preparar una nueva salida.
-2. Escanea el código de cada producto y escribe la cantidad. Repite para los demás productos.
-3. Revisa el detalle y confirma la salida. El almacén se actualiza con el movimiento confirmado.
+1. Pulsa **Escanear** y selecciona el almacén y **Nueva salida**.
+2. Confirma la selección. El lector se abre automáticamente. Usa **Terminar escaneo** para cerrar la cámara cuando hayas agregado los productos. Escanea cada producto con la cámara o el lector físico.
+3. Indica la cantidad de cada presentación y la ubicación. Agrega los productos necesarios y revisa el detalle.
+4. Pulsa **Confirmar salida**. Escribe el nombre de quien retira la mercancía y solicita su firma en la pantalla. Si hace falta, limpia el espacio y vuelve a firmar.
+5. Confirma la salida firmada. Las existencias se descuentan al guardar la confirmación.
 
-Si aparece **Producto sin código de barra**, selecciona el producto correspondiente y asigna un código cuando tengas permiso. Si necesitas generar e imprimir uno nuevo, pide ayuda a gerencia.
+En **Salidas**, el historial muestra el número de salida, la persona que retiró la mercancía y la fecha y hora. Abre el registro para consultar los productos, cantidades y firma. Una salida confirmada no se puede editar ni eliminar. Los registros anteriores que no tenían firma se conservan con la información disponible.
+
+Si la conexión falla al confirmar, revisa el historial antes de repetir la operación.
 
 ## Escaneo y códigos
 

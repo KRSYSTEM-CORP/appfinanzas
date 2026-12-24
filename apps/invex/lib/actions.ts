@@ -12,9 +12,10 @@ import { lockWarehouseOperation, operationId } from "@/lib/warehouse-idempotency
 import { matchesProductIntent } from "@/lib/product-intent";
 import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatformAdminCookie } from "@/lib/admin-auth";
 import { withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant, withExclusiveTenant, withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
+import { parseCompanyContact } from "@/lib/company-contact";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
 import { requireInvexCodeAdmin, requireInvexTeamAdmin } from "@/lib/guards";
@@ -88,7 +89,7 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
   const symbology = productBarcodeSymbology(barcode);
 
   try {
-    const product = await withTenant(session.companyId, async (tx) => {
+    const product = await withActiveTenant(session, async (tx) => {
       const actor = await tx.user.findFirst({
         where: { id: session.userId, companyId: session.companyId, status: "ACTIVE" },
         select: { id: true },
@@ -315,7 +316,7 @@ export async function createInvexTeamUser(formData: FormData): Promise<ActionRes
 
   try {
     const passwordHash = await hashPassword(password);
-    const created = await withTenant(session.companyId, async (tx) => {
+    const created = await withActiveTenant(session, async (tx) => {
       const [role, branch] = await Promise.all([
         tx.companyRole.findFirst({ where: { id: roleId, companyId: session.companyId }, select: { id: true } }),
         tx.branch.findFirst({ where: { id: branchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
@@ -353,8 +354,8 @@ export async function updateInvexTeamUserStatus(userId: string, status: "ACTIVE"
   if (!id || !["ACTIVE", "SUSPENDED"].includes(status)) return { success: false, error: "La cuenta o el estado no son válidos." };
   if (id === session.userId) return { success: false, error: "No puedes suspender tu propia cuenta." };
 
-  const result = await withTenant(session.companyId, async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
+  const result = await withExclusiveTenant(session, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
     const target = await tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } });
     if (!target || target.status === "PENDING") return "missing" as const;
     if (status === "SUSPENDED" && target.status === "ACTIVE" && target.role === "GERENTE") {
@@ -378,7 +379,7 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
   if (!id || !cleanRoleId || !cleanBranchId) return { success: false, error: "Selecciona un rol y una sucursal válidos." };
   if (id === session.userId) return { success: false, error: "No puedes cambiar la asignación de tu propia cuenta administradora." };
 
-  const result = await withTenant(session.companyId, async (tx) => {
+  const result = await withExclusiveTenant(session, async (tx) => {
     const [target, role, branch] = await Promise.all([
       tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true } }),
       tx.companyRole.findFirst({ where: { id: cleanRoleId, companyId: session.companyId }, select: { id: true } }),
@@ -405,7 +406,7 @@ export async function createInvexCompanyRole(formData: FormData): Promise<Action
   if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
   if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
   try {
-    await withTenant(session.companyId, (tx) => tx.companyRole.create({
+    await withActiveTenant(session, (tx) => tx.companyRole.create({
       data: { companyId: session.companyId, name, permissions },
       select: { id: true },
     }));
@@ -425,10 +426,13 @@ export async function updateInvexCompanyRole(roleId: string, formData: FormData)
   if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
   if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
   try {
-    const updated = await withTenant(session.companyId, (tx) => tx.companyRole.updateMany({
-      where: { id, companyId: session.companyId },
-      data: { name, permissions },
-    }));
+    const updated = await withExclusiveTenant(session, async (tx) => {
+      const result = await tx.companyRole.updateMany({ where: { id, companyId: session.companyId }, data: { name, permissions } });
+      if (result.count === 1) {
+        await tx.user.updateMany({ where: { companyId: session.companyId, roleId: id }, data: { tokenVersion: { increment: 1 } } });
+      }
+      return result;
+    });
     if (updated.count !== 1) return { success: false, error: "No encontramos ese rol en tu empresa." };
     return { success: true };
   } catch (error) {
@@ -442,7 +446,7 @@ export async function deleteInvexCompanyRole(roleId: string): Promise<ActionResu
   const id = roleId.trim();
   if (!id) return { success: false, error: "El rol no es válido." };
   try {
-    const result = await withTenant(session.companyId, async (tx) => {
+    const result = await withExclusiveTenant(session, async (tx) => {
       const role = await tx.companyRole.findFirst({ where: { id, companyId: session.companyId }, select: { id: true } });
       if (!role) return "missing" as const;
       const members = await tx.user.count({ where: { companyId: session.companyId, roleId: role.id } });
@@ -467,7 +471,9 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
   const phone = String(formData.get("phone") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const turnstileToken = String(formData.get("turnstileToken") ?? "");
+  const contact = parseCompanyContact(formData);
 
+  if (!contact) return { success: false, error: "Revisa los datos de contacto de la empresa." };
   if (companyName.length < 2 || companyName.length > 120) return { success: false, error: "Escribe el nombre de tu empresa (2 a 120 caracteres)." };
   if (fullName.length < 2 || fullName.length > 120) return { success: false, error: "Escribe tu nombre completo." };
   if (!validEmail(email)) return { success: false, error: "Escribe un correo válido." };
@@ -528,11 +534,11 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
     if (previous) {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.update({
         where: { id },
-        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
     } else {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.create({
-        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
     }
   } catch (error) {
@@ -557,7 +563,13 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
   }
   try {
     const result = await withSignupContext({ registrationId: id }, async (tx) => {
-      const claimed = await tx.registrationRequest.updateMany({ where: { id, verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+      const initial = await tx.registrationRequest.findUnique({ where: { id }, select: { companyId: true } });
+      if (!initial) return { error: "El código venció o no es válido. Solicita uno nuevo." };
+      if (initial.companyId) {
+        // Match platform lifecycle lock order before touching the request or user.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${initial.companyId}::text, 0))`;
+      }
+      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: initial.companyId, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
       if (claimed.count !== 1) return { error: "El código venció o no es válido. Solicita uno nuevo." };
 
       const request = await tx.registrationRequest.findUnique({ where: { id } });
@@ -593,7 +605,15 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
 
       const companyId = randomUUID();
       await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
-      const company = await tx.company.create({ data: { id: companyId, name: request.companyName, phone: request.phone, approvalStatus: "PENDING" }, select: { id: true, name: true } });
+      const company = await tx.company.create({ data: {
+        id: companyId, name: request.companyName, phone: request.phone, approvalStatus: "PENDING",
+        fiscalLegalName: request.fiscalLegalName, fiscalRif: request.fiscalRif,
+        fiscalAddress: request.fiscalAddress, fiscalPhone: request.fiscalPhone,
+        businessCountry: request.businessCountry, businessWhatsapp: request.businessWhatsapp,
+        businessInstagram: request.businessInstagram, ownerPhone: request.ownerPhone,
+        contactName: [request.ownerFirstName, request.ownerLastName].filter(Boolean).join(" "),
+        contactEmail: request.email,
+      }, select: { id: true, name: true } });
       const branch = await tx.branch.create({ data: { companyId, name: "Principal", isActive: true }, select: { id: true } });
       const companyRole = await tx.companyRole.create({
         data: { companyId, name: "Administrador", permissions: ["invex", "invex-purchases", "invex-codes"] },
@@ -710,6 +730,9 @@ export async function reviewInvexRegistration(
         select: { id: true, companyId: true, email: true, companyName: true },
       });
       if (!request?.companyId) return null;
+      // All platform changes lock the company before changing its requests.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${request.companyId}::text, 0))`;
+      await tx.$queryRaw`SELECT "id" FROM public."Company" WHERE "id" = ${request.companyId} FOR UPDATE`;
       const claimedRequest = await tx.registrationRequest.updateMany({
         where: { id: request.id, verifiedAt: { not: null }, companyId: request.companyId, status: "PENDING" },
         data: { status },

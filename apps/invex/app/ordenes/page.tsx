@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { PurchaseOrderForm } from "@/components/purchase-order-form";
 import { ProductCreateDialog } from "@/components/product-create-dialog";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
@@ -15,7 +15,7 @@ export default async function PurchaseOrdersPage({ searchParams }: { searchParam
   const cancelled = (await searchParams).vista === "canceladas";
   if (!session.branchId) return <AppShell session={session} active="/ordenes"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
   const branchId = session.branchId;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const [products, orders] = await Promise.all([
       tx.product.findMany({
         where: { companyId: session.companyId, branchId, isActive: true, trackStock: true },

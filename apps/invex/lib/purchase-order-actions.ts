@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireInvexAdmin } from "@/lib/guards";
 import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 class OrderCancellationError extends Error {}
 
@@ -15,7 +15,7 @@ export async function deletePurchaseOrder(orderId: string): Promise<{ ok: true }
   }
 
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await lockPurchaseOrder(tx, session.companyId, branchId, orderId);
       const order = await tx.invexPurchaseOrder.findFirst({
         where: { id: orderId, companyId: session.companyId, branchId },

@@ -13,6 +13,7 @@ export type BarcodeCaptureProps = {
   compact?: boolean;
   autoFocus?: boolean;
   startWithCamera?: boolean;
+  cameraCloseLabel?: string;
   disabled?: boolean;
 };
 
@@ -45,6 +46,7 @@ export function BarcodeCapture({
   compact = false,
   autoFocus = true,
   startWithCamera = false,
+  cameraCloseLabel = "Cerrar cámara",
   disabled = false,
 }: BarcodeCaptureProps) {
   const [value, setValue] = useState("");
@@ -217,7 +219,7 @@ export function BarcodeCapture({
               {cameraError && <div role="alert" className={`mt-3 rounded-xl border px-3 py-2.5 text-xs leading-5 ${cameraState === "denied" ? "border-amber/20 bg-amber/5 text-amber" : "border-red/20 bg-red/5 text-red"}`}><p className="font-semibold">{cameraState === "denied" ? "Permiso de cámara" : "Cámara no disponible"}</p><p className="mt-0.5">{cameraError}</p></div>}
               <div className="mt-4 flex justify-end gap-2">
                 {cameraState === "denied" || cameraState === "error" ? <button type="button" onClick={retryCamera} className="h-10 rounded-xl border border-line px-3.5 text-xs font-medium text-ink hover:bg-surface-soft">Reintentar</button> : null}
-                <button type="button" onClick={() => setCameraOpen(false)} className="h-10 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep">Cerrar cámara</button>
+                <button type="button" onClick={() => setCameraOpen(false)} className="h-10 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep">{cameraCloseLabel}</button>
               </div>
             </div>
           </div>

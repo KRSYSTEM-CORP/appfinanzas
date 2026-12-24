@@ -5,7 +5,7 @@ import { ConfirmReceiptButton } from "@/components/confirm-receipt-button";
 import { RemoveDraftLineButton } from "@/components/remove-draft-line-button";
 import { ReceiptScanPanel } from "@/components/receipt-scan-panel";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
@@ -14,7 +14,7 @@ const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "med
 export default async function ReceiptDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireInvexAdmin();
   const { id } = await params;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const receipt = await tx.invexReceipt.findFirst({
       where: { id, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
       select: { id: true, branchId: true, purchaseOrderId: true, warehouseId: true, reference: true, status: true, createdAt: true, confirmedAt: true, createdById: true, confirmedById: true },

@@ -19,6 +19,7 @@ export type SessionPayload = {
 
 export type InvexSession = {
   userId: string;
+  tokenVersion: number;
   displayName: string;
   companyId: string;
   companyName: string;
@@ -169,6 +170,7 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
 
     return {
       userId: user.id,
+      tokenVersion: user.tokenVersion,
       displayName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
       companyId: company.id,
       companyName: company.name,

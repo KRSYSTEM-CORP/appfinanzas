@@ -3,7 +3,7 @@ import { ArrowDownToLine, ClipboardCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { CreateReceiptButton } from "@/components/create-receipt-button";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
@@ -12,7 +12,7 @@ export default async function ReceiptsPage() {
   const session = await requireInvexAdmin();
   if (!session.branchId) return <AppShell session={session} active="/recepciones"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
   const branchId = session.branchId;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const [orders, receipts] = await Promise.all([
       tx.invexPurchaseOrder.findMany({ where: { companyId: session.companyId, branchId, cancelledAt: null }, orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }], take: 30, select: { id: true, orderNumber: true, supplierName: true, orderDate: true } }),
       tx.invexReceipt.findMany({ where: { companyId: session.companyId, branchId }, orderBy: { createdAt: "desc" }, take: 60, select: { id: true, reference: true, purchaseOrderId: true, status: true, createdAt: true, confirmedAt: true, createdById: true, confirmedById: true } }),

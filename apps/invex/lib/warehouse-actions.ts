@@ -5,9 +5,10 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, requireInvexWarehouse } from "@/lib/guards";
 import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationError } from "@/lib/r2";
+import { validateDispatchSignature } from "@/lib/dispatch-signature";
 import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
 import { lockWarehouseOperation, operationId, operationReference } from "@/lib/warehouse-idempotency";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
 type ActionResult = { ok: true; id?: string; code?: string } | { ok: false; error: string };
@@ -182,7 +183,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
   }
 
   try {
-    const id = await withTenant(session.companyId, async (tx) => {
+    const id = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       const orderNumber = operationReference("OC", operation);
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${orderNumber}`);
@@ -258,7 +259,7 @@ export async function attachInvoiceToPurchaseOrder(
     const branchId = branchIdOrThrow(session.branchId);
     const input = { companyId: session.companyId, branchId, purchaseOrderId, objectKey, contentType, sizeBytes };
     const finalKey = finalInvoiceObjectKey(input);
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       await lockPurchaseOrder(tx, session.companyId, branchId, purchaseOrderId);
       const order = await tx.invexPurchaseOrder.findFirst({
@@ -319,7 +320,7 @@ export async function createInternalBarcode(input: {
   if (code.length < 3 || code.length > 128 || unitFactor === null) return { ok: false, error: "El código y la equivalencia de unidades no son válidos." };
 
   try {
-    const barcodeId = await withTenant(session.companyId, async (tx) => {
+    const barcodeId = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       await lockWarehouseOperation(tx, `barcode-primary:${session.companyId}:${branchId}:${input.productId}`);
       const [product] = await lockProducts(tx, session.companyId, branchId, [input.productId]);
@@ -379,7 +380,7 @@ export async function recordBarcodeScan(input: {
     if (!(await consumeRateLimit("barcode-scan", `${session.companyId}:${session.userId}`, 240, 60_000))) {
       return { ok: false, kind: "ERROR", error: "Se alcanzó el límite de escaneos. Espera un momento e intenta de nuevo." };
     }
-    return await withTenant(session.companyId, async (tx) => {
+    return await withActiveTenant(session, async (tx) => {
       const barcode = await tx.invexProductBarcode.findFirst({
         where: { companyId: session.companyId, branchId, barcode: code },
         select: { id: true, productId: true, unitFactor: true, packageLabel: true, isActive: true },
@@ -420,7 +421,7 @@ export async function createReceipt(input: { purchaseOrderId: string; operationI
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    const id = await withTenant(session.companyId, async (tx) => {
+    const id = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       const reference = operationReference("EN", requireOperationId(input.operationId));
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${reference}`);
@@ -478,7 +479,7 @@ export async function addReceiptScan(input: {
   if (packageCountMilli === null || (input.expirationDate && !expirationDate)) return { ok: false, error: "Revisa la cantidad y la fecha de vencimiento." };
   try {
     const itemId = requireOperationId(input.operationId);
-    const result = await withTenant(session.companyId, async (tx) => {
+    const result = await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexReceipt"
         WHERE "id" = ${input.receiptId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
@@ -554,7 +555,7 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexReceipt"
         WHERE "id" = ${receiptId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
@@ -691,7 +692,7 @@ export async function removeReceiptItem(receiptId: string, itemId: string): Prom
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexReceipt"
         WHERE "id" = ${receiptId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
@@ -713,7 +714,7 @@ export async function createDispatch(input: { operationId: string; warehouseId?:
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    const id = await withTenant(session.companyId, async (tx) => {
+    const id = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       const reference = operationReference("SA", requireOperationId(input.operationId));
       const reason = input.reason?.trim().slice(0, 200) || null;
@@ -757,7 +758,7 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
   if (packageCountMilli === null) return { ok: false, error: "Indica una cantidad válida mayor que cero." };
   try {
     const itemId = requireOperationId(input.operationId);
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexDispatch"
         WHERE "id" = ${input.dispatchId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
@@ -824,6 +825,8 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
           barcodeId: barcode.id,
           scannedCode: code,
           quantity,
+          productName: product.name,
+          productUnit: product.unit,
         },
       });
     });
@@ -834,21 +837,29 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
   }
 }
 
-export async function confirmDispatch(dispatchId: string): Promise<ActionResult> {
+export async function confirmDispatch(dispatchId: string, input: { recipientName: string; signature: unknown }): Promise<ActionResult> {
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
+  const recipientName = typeof input?.recipientName === "string" ? input.recipientName.trim() : "";
+  const signature = validateDispatchSignature(input?.signature);
+  if (recipientName.length < 2 || recipientName.length > 160 || !signature) {
+    return { ok: false, error: "Indica el nombre de quien retira y recoge su firma antes de confirmar." };
+  }
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexDispatch"
         WHERE "id" = ${dispatchId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
         FOR UPDATE
       `;
       const dispatch = await tx.invexDispatch.findFirst({
-        where: { id: dispatchId, companyId: session.companyId, branchId, status: "DRAFT" },
-        select: { id: true, warehouseId: true },
+        where: { id: dispatchId, companyId: session.companyId, branchId },
+        select: { id: true, warehouseId: true, status: true, confirmedById: true, recipientName: true, signatureData: true },
       });
       if (!dispatch) throw new WarehouseError("La salida no existe o ya fue procesada.");
+      if (dispatch.status === "CONFIRMED" && dispatch.confirmedById === session.userId &&
+        dispatch.recipientName === recipientName && JSON.stringify(dispatch.signatureData) === JSON.stringify(signature)) return;
+      if (dispatch.status !== "DRAFT") throw new WarehouseError("La salida ya fue procesada.");
       const items = await tx.invexDispatchItem.findMany({
         where: { companyId: session.companyId, branchId, dispatchId },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -929,9 +940,17 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
           },
         });
       }
+      // Freeze product labels with the signed record, even if the catalog changes later.
+      for (const product of products) {
+        await tx.invexDispatchItem.updateMany({
+          where: { companyId: session.companyId, branchId, dispatchId: dispatch.id, productId: product.id },
+          data: { productName: product.name, productUnit: product.unit },
+        });
+      }
       const status = await tx.invexDispatch.updateMany({
         where: { id: dispatch.id, companyId: session.companyId, branchId, status: "DRAFT" },
-        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedAt: new Date() },
+        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedByName: actor.name,
+          confirmedAt: new Date(), recipientName, signatureData: signature },
       });
       if (status.count !== 1) throw new WarehouseError("La salida cambió durante la confirmación. Vuelve a intentarlo.");
     });
@@ -950,7 +969,7 @@ export async function removeDispatchItem(dispatchId: string, itemId: string): Pr
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "InvexDispatch"
         WHERE "id" = ${dispatchId} AND "companyId" = ${session.companyId} AND "branchId" = ${branchId}
@@ -981,7 +1000,7 @@ export async function createManualReceipt(input: {
   if (reason.length < 5 || reason.length > 500) return { ok: false, error: "Describe el motivo con entre 5 y 500 caracteres." };
   try {
     const operation = requireOperationId(input.operationId);
-    const id = await withTenant(session.companyId, async (tx) => {
+    const id = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
       const reference = operationReference("MAN", operation);
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${reference}`);
@@ -1025,7 +1044,7 @@ export async function addManualReceiptScan(input: {
     (input.expirationDate && !expirationDate)) return { ok: false, error: "Revisa el código, cantidad, lote y vencimiento." };
   try {
     const itemId = requireOperationId(input.operationId);
-    const productId = await withTenant(session.companyId, async (tx) => {
+    const productId = await withActiveTenant(session, async (tx) => {
       await activeActor(tx, session);
       await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${input.receiptId}
         AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
@@ -1076,7 +1095,7 @@ export async function removeManualReceiptItem(receiptId: string, itemId: string)
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${receiptId}
         AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
       const receipt = await tx.invexManualReceipt.findFirst({
@@ -1094,7 +1113,7 @@ export async function confirmManualReceipt(receiptId: string): Promise<ActionRes
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "InvexManualReceipt" WHERE "id" = ${receiptId}
         AND "companyId" = ${session.companyId} AND "branchId" = ${branchId} FOR UPDATE`;
       const receipt = await tx.invexManualReceipt.findFirst({
@@ -1196,7 +1215,7 @@ export async function searchManualReceiptProducts(query: string): Promise<
       return { ok: false, error: "Espera un momento antes de buscar otra vez." };
     }
     const term = query.trim();
-    const products = await withTenant(session.companyId, (tx) => tx.product.findMany({
+    const products = await withActiveTenant(session, (tx) => tx.product.findMany({
       where: { companyId: session.companyId, branchId, isActive: true, trackStock: true,
         OR: [{ name: { contains: term, mode: "insensitive" } }, { sku: { contains: term, mode: "insensitive" } }] },
       orderBy: { name: "asc" }, take: 50, select: { id: true, name: true, sku: true, unit: true },

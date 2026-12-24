@@ -21,3 +21,9 @@ La aplicación utiliza la tipografía nativa del sistema. El color principal act
 Los iconos de instalación y de vista previa del enlace se adaptan a los tamaños que solicitan los dispositivos. Consulta los archivos de marca de esta carpeta y su correspondencia con los recursos públicos de la aplicación. Los sistemas operativos y servicios de mensajería pueden conservar temporalmente versiones anteriores en caché.
 
 Para instalación y enlaces compartidos, la carpeta [identidad](identidad/README.md) incluye iconos de navegador, Apple y PWA, además de la imagen de vista previa. El icono mantiene el nombre INVEX sobre el fondo de marca.
+
+El icono de instalación utiliza la V tipográfica del logotipo, centrada sobre
+un fondo violeta de sangrado completo. El logotipo INVEX completo se mantiene
+en la interfaz. El manifiesto publica archivos nuevos para evitar reutilizar
+miniaturas anteriores. Si un acceso instalado mantiene el icono antiguo, puede
+ser necesario quitarlo y volver a instalar la aplicación.

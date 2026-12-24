@@ -6,16 +6,16 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, Boxes, Check, ChevronDown,
   ClipboardCheck, ClipboardList, Command, History, Home, LogOut, Moon, MoreHorizontal,
-  ScanLine, Search, Sun, UsersRound, Barcode, X,
+  ScanLine, Search, Sun, UsersRound, Barcode, Building2, X,
 } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 
-export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history";
+export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history" | "companies";
 export type NavItem = { href: string; label: string; icon: NavIcon; group: string };
 const icons = {
   home: Home, warehouse: Boxes, orders: ClipboardList, in: ArrowDownToLine,
   out: ArrowUpFromLine, codes: Barcode, reports: BarChart3, team: UsersRound,
-  approvals: ClipboardCheck, history: History,
+  approvals: ClipboardCheck, history: History, companies: Building2,
 };
 
 function NavGlyph({ name, size = 20 }: { name: NavIcon; size?: number }) {
@@ -92,8 +92,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
   }, []);
 
   function startMobileScan() {
-    const preferredId = pathname.match(/^\/salidas\/([a-zA-Z0-9_-]+)$/)?.[1];
-    router.push(`/salidas?escanear=1${preferredId ? `&borrador=${encodeURIComponent(preferredId)}` : ""}`);
+    router.push("/salidas?escanear=1");
   }
 
   function navLink(item: NavItem, mobile = false) {

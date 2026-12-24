@@ -17,7 +17,7 @@ export function CreateDispatchButton({ warehouseId }: { warehouseId?: string }) 
         const result = await createDispatch({ warehouseId, operationId: operation.current ??= crypto.randomUUID() });
         if (result.ok && result.id) {
           operation.current = null;
-          router.push(`/salidas/${result.id}`);
+          router.push(`/salidas/${result.id}?escanear=1&intento=${Date.now()}`);
           router.refresh();
         } else if (!result.ok) setError(result.error);
         else setError("La salida se guardó, pero no se pudo abrir.");

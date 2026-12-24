@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 import { createInvoiceDownloadUrl, InvoiceFileValidationError } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export async function GET(_request: Request, context: { params: Promise<{ attach
     return Response.json({ error: "No encontramos esa factura." }, { status: 404, headers: noStore });
   }
 
-  const attachment = await withTenant(session.companyId, async (tx) => {
+  const attachment = await withActiveTenant(session, async (tx) => {
     const row = await tx.invexPurchaseOrderAttachment.findFirst({
       where: {
         id: attachmentId,

@@ -10,10 +10,10 @@ export const metadata: Metadata = {
   applicationName: "INVEX",
   icons: {
     icon: [
-      { url: "/brand/invex-icon.svg?v=2", type: "image/svg+xml" },
-      { url: "/brand/invex-icon-192.png?v=2", type: "image/png", sizes: "192x192" },
+      { url: "/brand/invex-install.svg", type: "image/svg+xml" },
+      { url: "/brand/invex-install-192.png", type: "image/png", sizes: "192x192" },
     ],
-    apple: [{ url: "/apple-icon2.png", type: "image/png", sizes: "180x180" }],
+    apple: [{ url: "/apple-icon3.png", type: "image/png", sizes: "180x180" }],
   },
   appleWebApp: { capable: true, title: "Invex", statusBarStyle: "default" },
   openGraph: {

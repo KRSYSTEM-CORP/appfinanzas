@@ -20,3 +20,16 @@ Los iconos compactos se utilizan en espacios donde el nombre completo resulta di
 Los iconos de instalación mantienen el logotipo centrado con margen de seguridad para recortes circulares y redondeados. En dispositivos que ya tenían Invex instalado puede ser necesario quitar el acceso y volver a instalarlo para actualizar el icono guardado.
 
 - [Icono adaptable de 192 px](invex-maskable-192.png)
+
+## Icono instalado
+
+El icono actual usa la V del logotipo tipográfico sobre un fondo completo.
+La marca permanece centrada dentro del círculo seguro para recortes de iOS,
+Android y aplicaciones instaladas en escritorio.
+
+- [Fuente vectorial](invex-install.svg)
+- [192 px](invex-install-192.png) y [512 px](invex-install-512.png)
+
+Los archivos anteriores se conservan como referencia. Si el sistema operativo
+mantiene una miniatura antigua, elimina el acceso instalado y vuelve a instalar
+Invex desde el navegador.

@@ -30,6 +30,8 @@ enum InvexApprovalAction {
   REJECTED
   SUSPENDED
   REACTIVATED
+  DELETED
+  CONTACT_UPDATED
 }
 
 enum Role {
@@ -86,12 +88,26 @@ model Company {
   suspendedByAdminId String?
   suspendedAt        DateTime?
   suspensionReason   String?             @db.Text
+  archivedAt         DateTime?
+  archivedByAdminId  String?
+  archiveReason      String?             @db.Text
+  fiscalLegalName    String?
+  fiscalRif          String?
+  fiscalAddress      String?             @db.Text
+  fiscalPhone        String?
+  businessCountry    String?
+  businessWhatsapp   String?
+  businessInstagram  String?
+  contactName        String?
+  contactEmail       String?
+  ownerPhone         String?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
   approvedByAdmin     PlatformAdmin?       @relation("CompanyApprovedBy", fields: [approvedByAdminId], references: [id], onDelete: SetNull)
   rejectedByAdmin     PlatformAdmin?       @relation("CompanyRejectedBy", fields: [rejectedByAdminId], references: [id], onDelete: SetNull)
   suspendedByAdmin    PlatformAdmin?       @relation("CompanySuspendedBy", fields: [suspendedByAdminId], references: [id], onDelete: SetNull)
+  archivedByAdmin     PlatformAdmin?       @relation("CompanyArchivedBy", fields: [archivedByAdminId], references: [id], onDelete: Restrict)
   branches            Branch[]
   roles               CompanyRole[]
   users               User[]
@@ -183,6 +199,7 @@ model PlatformAdmin {
   approvedCompanies  Company[]            @relation("CompanyApprovedBy")
   rejectedCompanies  Company[]            @relation("CompanyRejectedBy")
   suspendedCompanies Company[]            @relation("CompanySuspendedBy")
+  archivedCompanies  Company[]            @relation("CompanyArchivedBy")
   approvalAudits     InvexApprovalAudit[]
 }
 
@@ -193,6 +210,14 @@ model RegistrationRequest {
   ownerLastName   String?
   email           String
   phone           String?
+  fiscalLegalName String?
+  fiscalRif       String?
+  fiscalAddress   String?             @db.Text
+  fiscalPhone     String?
+  businessCountry String?
+  businessWhatsapp String?
+  businessInstagram String?
+  ownerPhone      String?
   passwordHash    String
   codeHash        String?
   expiresAt       DateTime
@@ -464,10 +489,20 @@ model InvexDispatch {
   confirmedById String?
   createdAt     DateTime            @default(now())
   confirmedAt   DateTime?
+  sequenceNumber Int @default(dbgenerated())
+  recipientName String?
+  confirmedByName String?
+  signatureData Json?
 
+  @@unique([companyId, sequenceNumber])
   @@unique([companyId, branchId, id, warehouseId])
   @@unique([companyId, branchId, reference])
   @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexDispatchCounter {
+  companyId  String @id
+  lastNumber Int
 }
 
 model InvexDispatchItem {
@@ -481,6 +516,8 @@ model InvexDispatchItem {
   barcodeId   String
   scannedCode String
   quantity    Decimal  @db.Decimal(14, 3)
+  productName String?
+  productUnit String?
   createdAt   DateTime @default(now())
 
   @@index([companyId, branchId, dispatchId])

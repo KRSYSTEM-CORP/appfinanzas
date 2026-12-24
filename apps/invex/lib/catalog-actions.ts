@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { requireInvexCodeAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 import { archiveCatalogProductInTransaction, CatalogError, updateCatalogProductInTransaction } from "@/lib/product-catalog-store";
 
 type CatalogResult = { ok: true } | { ok: false; error: string };
@@ -37,7 +37,7 @@ export async function updateCatalogProduct(input: {
     return { ok: false, error: "Revisa el nombre, SKU, categoría y mínimo de existencias." };
   }
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await updateCatalogProductInTransaction(tx, { companyId: session.companyId, branchId, userId: session.userId }, {
         id: input.id, version: input.version, name, sku: sku || null, category: category || null, lowStockThreshold: threshold,
       });
@@ -55,7 +55,7 @@ export async function archiveCatalogProduct(input: { id: string; version: string
     return { ok: false, error: "Confirma el archivado del producto." };
   }
   try {
-    await withTenant(session.companyId, async (tx) => {
+    await withActiveTenant(session, async (tx) => {
       await archiveCatalogProductInTransaction(tx, { companyId: session.companyId, branchId, userId: session.userId }, input);
     });
     refreshCatalog();

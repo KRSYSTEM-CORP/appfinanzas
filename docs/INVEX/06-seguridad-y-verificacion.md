@@ -9,7 +9,9 @@ Invex protege cada empresa mediante sesiones propias, permisos comprobados en el
 - Las facturas se cargan primero a una ubicación temporal de R2. Se comprueban tamaño, tipo y firma básica del archivo antes de copiarlo a una ubicación que el navegador no puede sobrescribir con la URL de carga.
 - Las operaciones de almacén utilizan transacciones y controles de reintento para evitar duplicaciones. Las cantidades y los permisos se validan en el servidor.
 - La aplicación envía cabeceras de seguridad, limita los orígenes permitidos y se ejecuta con restricciones de privilegios y recursos en la configuración de contenedor del repositorio.
-- Los eventos de aprobación quedan registrados y el historial de empresas está disponible únicamente para administradores de la plataforma.
+- Los eventos de aprobación, suspensión, reactivación, baja y actualización de contacto quedan registrados. Las fichas de empresas están disponibles únicamente para administradores de plataforma.
+- La baja de una empresa es permanente para el acceso y conserva los movimientos y auditorías. Las sesiones previas se invalidan. Los cambios de permisos y asignaciones también invalidan las sesiones afectadas. Las operaciones autenticadas se coordinan con las decisiones de acceso mediante bloqueos en la base.
+- Las salidas confirmadas conservan sus líneas, el nombre de quien retiró, la firma y la fecha. PostgreSQL impide editar o borrar el registro confirmado y sus movimientos. Los registros anteriores sin firma mantienen ese dato vacío.
 
 ## Operación y límites
 
@@ -17,6 +19,7 @@ Invex protege cada empresa mediante sesiones propias, permisos comprobados en el
 - Configurar en R2 una regla de ciclo de vida para eliminar objetos del prefijo `incoming/` después de un día. La regla requiere permisos de configuración del bucket. Conservar el prefijo `companies/`, que contiene facturas vinculadas.
 - Revisar periódicamente los intentos de acceso y los eventos de escaneo. Definir una política de retención con el responsable de la base de datos para evitar crecimiento indefinido.
 - Verificar respaldos y restauraciones de PostgreSQL y revisar los objetos huérfanos de R2 antes de eliminarlos. Una copia en R2 puede quedar sin referencia si falla una transacción posterior.
+- Las direcciones temporales de R2 ya emitidas pueden seguir funcionando hasta su vencimiento de 180 segundos después de suspender una empresa.
 - La validación básica de formato no sustituye un análisis antivirus. Conviene incorporar análisis de archivos si se requiere esa protección adicional.
 - Ningún control garantiza seguridad absoluta. Programar revisión independiente y pruebas de penetración autorizadas, además de actualizaciones y monitoreo.
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { requestInvexSignupCode } from "@/lib/actions";
 import { RegistrationTurnstile } from "@/components/registration-turnstile";
+import { COMPANY_CONTACT_FIELDS } from "@/lib/company-contact";
 
 export function RegistrationForm() {
   const router = useRouter();
@@ -75,6 +76,16 @@ export function RegistrationForm() {
           <input name="companyName" type="text" required autoComplete="organization" maxLength={120} placeholder="Nombre de tu empresa" className="h-12 w-full rounded-xl border border-line bg-surface pl-10 pr-3 text-sm outline-none transition placeholder:text-ink-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/10" />
         </span>
       </label>
+
+      <details className="rounded-xl border border-line bg-surface px-3 py-3">
+        <summary className="cursor-pointer text-sm font-semibold text-brand">Datos adicionales de la empresa · opcional</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {COMPANY_CONTACT_FIELDS.map((field) => <label key={field.key} className="block">
+            <span className="mb-1.5 block text-xs font-medium">{field.label}</span>
+            <input name={field.key} maxLength={field.max} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/10" />
+          </label>)}
+        </div>
+      </details>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">
