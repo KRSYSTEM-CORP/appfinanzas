@@ -1,5 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { withTenant } from "@/lib/tenant";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { isTrustedInvexOrigin, readBoundedJson, RequestBodyError } from "@/lib/request-security";
 import {
   createInvoiceUploadUrl,
   InvoiceFileValidationError,
@@ -17,25 +19,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "No tienes permiso para adjuntar facturas." }, { status: 403, headers: noStore });
   }
 
-  const requestOrigin = request.headers.get("origin");
-  if (requestOrigin) {
-    try {
-      const requestHost = (request.headers.get("x-forwarded-host") ?? request.headers.get("host"))?.split(",")[0].trim();
-      if (!requestHost || new URL(requestOrigin).host !== requestHost) {
-        return Response.json({ error: "Origen no permitido." }, { status: 403, headers: noStore });
-      }
-    } catch {
-      return Response.json({ error: "Origen no permitido." }, { status: 403, headers: noStore });
-    }
+  if (!isTrustedInvexOrigin(request.headers.get("origin"))) {
+    return Response.json({ error: "Origen no permitido." }, { status: 403, headers: noStore });
   }
-
-  const bodyLength = Number(request.headers.get("content-length") ?? 0);
-  if (bodyLength > 4096) return Response.json({ error: "La solicitud es demasiado grande." }, { status: 413, headers: noStore });
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request);
+  } catch (error) {
+    if (error instanceof RequestBodyError) return Response.json({ error: error.message }, { status: error.status, headers: noStore });
     return Response.json({ error: "La solicitud no tiene un formato válido." }, { status: 400, headers: noStore });
   }
 
@@ -43,11 +35,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "La solicitud no tiene un formato válido." }, { status: 400, headers: noStore });
   }
   const input = body as Record<string, unknown>;
-  if (typeof input.purchaseOrderId !== "string" || typeof input.contentType !== "string" || typeof input.sizeBytes !== "number") {
+  if (typeof input.purchaseOrderId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.purchaseOrderId) || typeof input.contentType !== "string" || typeof input.sizeBytes !== "number") {
     return Response.json({ error: "Selecciona una factura válida y una orden de compra." }, { status: 400, headers: noStore });
   }
 
   try {
+    if (!await consumeRateLimit("invoice-upload", `${session.companyId}:${session.userId}`, 60, 15 * 60_000)) {
+      return Response.json({ error: "Demasiadas solicitudes. Intenta de nuevo más tarde." }, { status: 429, headers: { ...noStore, "Retry-After": "900" } });
+    }
     const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
     const purchaseOrder = await withTenant(session.companyId, (tx) =>
       tx.invexPurchaseOrder.findFirst({
@@ -75,7 +70,7 @@ export async function POST(request: Request) {
     if (error instanceof InvoiceFileValidationError) {
       return Response.json({ error: error.message }, { status: 400, headers: noStore });
     }
-    console.error("No se pudo crear la URL privada de carga de factura.", error);
+    console.error("Invex invoice upload URL failed", { errorType: error instanceof Error ? error.name : "unknown" });
     return Response.json({ error: "No se pudo preparar la carga de la factura. Intenta más tarde." }, { status: 503, headers: noStore });
   }
 }

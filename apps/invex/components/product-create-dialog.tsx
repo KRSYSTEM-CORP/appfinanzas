@@ -12,6 +12,7 @@ type CreatedProduct = { id: string; barcode: string; generatedBarcode: boolean }
 export function ProductCreateDialog() {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const operationRef = useRef<string | null>(null);
   const formId = useId();
   const dialogTitleId = useId();
   const missingBarcodeTitleId = useId();
@@ -31,13 +32,20 @@ export function ProductCreateDialog() {
     setScanSource(null);
     setError("");
     setCreated(null);
+    operationRef.current = null;
   }
 
   async function submitProduct(generateInternalBarcode: boolean) {
     const form = formRef.current;
     if (!form || pending || !form.reportValidity()) return;
 
+    if (!globalThis.crypto?.randomUUID) {
+      setError("Abre Invex mediante una conexión segura para registrar productos.");
+      return;
+    }
     const formData = new FormData(form);
+    operationRef.current ??= crypto.randomUUID();
+    formData.set("operationId", operationRef.current);
     if (barcode.trim()) formData.set("barcode", barcode.trim());
     else formData.delete("barcode");
     if (generateInternalBarcode) formData.set("generateInternalBarcode", "on");
@@ -59,7 +67,7 @@ export function ProductCreateDialog() {
       setMissingBarcodeOpen(false);
       router.refresh();
     } catch {
-      setError("No se pudo registrar el producto. Revisa la conexión e intenta otra vez.");
+      setError("No recibimos la confirmación. Reintenta sin cerrar el formulario para evitar duplicados.");
     } finally {
       setPending(false);
     }

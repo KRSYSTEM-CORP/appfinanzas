@@ -5,9 +5,13 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { clearSessionCookie, hashPassword, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
+import { DUMMY_PASSWORD_HASH, hashPassword, PasswordCapacityError, verifyPassword } from "@/lib/password";
+import { clearRateLimit, consumeRateLimit } from "@/lib/rate-limit";
+import { lockWarehouseOperation, operationId } from "@/lib/warehouse-idempotency";
+import { matchesProductIntent } from "@/lib/product-intent";
 import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatformAdminCookie } from "@/lib/admin-auth";
-import { withAuthLoginKey, withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
+import { withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
 import { withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
@@ -63,6 +67,9 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
   const thresholdInput = String(formData.get("lowStockThreshold") ?? "0").trim().replace(",", ".");
   const barcodeInput = String(formData.get("barcode") ?? "").trim();
   const generateInternalBarcode = formData.get("generateInternalBarcode") === "on";
+  const suppliedOperationId = formData.get("operationId");
+  const productId = suppliedOperationId === null ? randomUUID() : operationId(suppliedOperationId);
+  if (!productId) return { success: false, error: "La solicitud no es válida. Cierra y abre el formulario otra vez." };
 
   if (name.length < 2 || name.length > 160) return { success: false, error: "El nombre debe tener entre 2 y 160 caracteres." };
   if (skuInput.length > 100) return { success: false, error: "El SKU no puede superar 100 caracteres." };
@@ -92,12 +99,35 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
       });
       if (!actor || !branch) throw new Error("La cuenta o sucursal ya no está disponible. Actualiza la página e intenta otra vez.");
 
+      await lockWarehouseOperation(tx, `invex-product:${session.companyId}:${branchId}:${productId}`);
+      const existing = await tx.product.findFirst({
+        where: { id: productId, companyId: session.companyId, branchId },
+        select: { id: true, name: true, sku: true, category: true, unit: true, lowStockThreshold: true },
+      });
+      if (existing) {
+        const previousBarcode = await tx.invexProductBarcode.findFirst({
+          where: { companyId: session.companyId, branchId, productId, isPrimary: true },
+          select: { barcode: true, source: true, createdById: true },
+        });
+        const matches = matchesProductIntent({
+          name: existing.name, sku: existing.sku, category: existing.category, unit: existing.unit,
+          threshold: existing.lowStockThreshold.toFixed(3),
+          barcode: previousBarcode ? { value: previousBarcode.barcode, source: previousBarcode.source, createdById: previousBarcode.createdById } : null,
+        }, {
+          name, sku, category: categoryInput || null, unit: unitInput,
+          threshold: new Prisma.Decimal(thresholdInput).toFixed(3), barcode: barcodeInput || null, actorId: actor.id,
+        });
+        if (!matches || !previousBarcode) return { kind: "conflict" as const };
+        return { kind: "saved" as const, id: existing.id, barcode: previousBarcode.barcode, generatedBarcode: previousBarcode.source === "INTERNAL" };
+      }
+
       if (await tx.invexProductBarcode.findFirst({ where: { companyId: session.companyId, branchId, barcode }, select: { id: true } })) {
         throw new Error("Ese código de barras ya está asignado a otro producto de esta sucursal.");
       }
 
       const created = await tx.product.create({
         data: {
+          id: productId,
           companyId: session.companyId,
           branchId,
           name,
@@ -126,20 +156,23 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
         },
         select: { id: true },
       });
-      return created;
+      return { kind: "saved" as const, id: created.id, barcode, generatedBarcode: !barcodeInput };
     });
+    if (product.kind === "conflict") {
+      return { success: false, error: "Esta solicitud ya se usó con otros datos. Revisa el catálogo antes de crear otro producto." };
+    }
     revalidatePath("/");
     revalidatePath("/inventario");
     revalidatePath("/ordenes");
     revalidatePath("/codigos");
-    return { success: true, productId: product.id, barcode, generatedBarcode: !barcodeInput };
+    return { success: true, productId: product.id, barcode: product.barcode, generatedBarcode: product.generatedBarcode };
   } catch (error) {
     if (error instanceof Error && error.message.includes("código de barras ya está asignado")) return { success: false, error: error.message };
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
       const target = "meta" in error && typeof error.meta === "object" && error.meta !== null && "target" in error.meta ? error.meta.target : null;
       return { success: false, error: Array.isArray(target) && target.includes("sku") ? "Ese SKU ya existe en esta sucursal." : "El código o el SKU ya está registrado en esta sucursal." };
     }
-    return { success: false, error: error instanceof Error ? error.message : "No pudimos registrar el producto. Intenta de nuevo." };
+    return { success: false, error: "No pudimos registrar el producto. Intenta de nuevo." };
   }
 }
 
@@ -167,33 +200,22 @@ async function requestIp(): Promise<string> {
 }
 
 async function consumeAttempt(scope: string, identifier: string, maxAttempts: number): Promise<boolean> {
-  const key = `invex:${scope}:${identifier.trim().toLowerCase()}`.slice(0, 250);
-  return withAuthLoginKey(key, async (tx) => {
-    const row = await tx.loginAttempt.create({ data: { key }, select: { id: true } });
-    const count = await tx.loginAttempt.count({ where: { key, createdAt: { gte: new Date(Date.now() - AUTH_WINDOW_MS) } } });
-    if (count <= maxAttempts) return true;
-    await tx.loginAttempt.delete({ where: { id: row.id } }).catch(() => undefined);
-    return false;
-  });
+  return consumeRateLimit(scope, identifier, maxAttempts, AUTH_WINDOW_MS);
 }
 
 async function clearAttempts(scope: string, identifier: string): Promise<void> {
-  const key = `invex:${scope}:${identifier.trim().toLowerCase()}`.slice(0, 250);
-  await withAuthLoginKey(key, (tx) => tx.loginAttempt.deleteMany({ where: { key } })).catch(() => undefined);
+  await clearRateLimit(scope, identifier).catch(() => undefined);
 }
 
 export async function login(formData: FormData): Promise<LoginResult> {
   const email = normalizeEmail(formData.get("email"));
   const passwordValue = formData.get("password");
   const password = typeof passwordValue === "string" ? passwordValue : "";
-  if (!validEmail(email) || !password) return { success: false, error: INVALID_LOGIN };
+  if (!validEmail(email) || !password || password.length > 128) return { success: false, error: INVALID_LOGIN };
 
   const ip = await requestIp();
-  const [ipAllowed, emailAllowed] = await Promise.all([
-    consumeAttempt("login-ip", ip, 120),
-    consumeAttempt("login-email", email, LOGIN_LIMIT),
-  ]);
-  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
+  const ipAllowed = await consumeAttempt("login-ip", ip, 120);
+  if (!ipAllowed || !await consumeAttempt("login-email", email, LOGIN_LIMIT)) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
 
   // The same entry point accepts company and platform accounts. Each account
   // is verified against its own credentials and receives only its own session.
@@ -202,15 +224,19 @@ export async function login(formData: FormData): Promise<LoginResult> {
     select: { id: true, passwordHash: true, status: true },
   }));
   if (admin?.status === "ACTIVE") {
-    const [adminIpAllowed, adminEmailAllowed] = await Promise.all([
-      consumeAttempt("admin-login-ip", ip, 40),
-      consumeAttempt("admin-login-email", email, LOGIN_LIMIT),
-    ]);
-    if (!adminIpAllowed || !adminEmailAllowed) {
+    const adminIpAllowed = await consumeAttempt("admin-login-ip", ip, 40);
+    if (!adminIpAllowed || !await consumeAttempt("admin-login-email", email, LOGIN_LIMIT)) {
       return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
     }
   }
-  if (admin?.status === "ACTIVE" && verifyPassword(password, admin.passwordHash)) {
+  let adminPasswordValid = false;
+  try {
+    adminPasswordValid = admin?.status === "ACTIVE" && await verifyPassword(password, admin.passwordHash);
+  } catch (error) {
+    if (error instanceof PasswordCapacityError) return { success: false, error: error.message };
+    throw error;
+  }
+  if (admin?.status === "ACTIVE" && adminPasswordValid) {
     await setInvexPlatformAdminCookie(admin.id);
     await clearSessionCookie();
     await clearAttempts("admin-login-email", email);
@@ -222,7 +248,17 @@ export async function login(formData: FormData): Promise<LoginResult> {
     where: { email },
     select: { id: true, companyId: true, passwordHash: true, status: true },
   }));
-  if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) return { success: false, error: INVALID_LOGIN };
+  try {
+    if (!user?.passwordHash) {
+      if (admin?.status !== "ACTIVE") await verifyPassword(password, DUMMY_PASSWORD_HASH);
+      return { success: false, error: INVALID_LOGIN };
+    }
+    if (!await verifyPassword(password, user.passwordHash)) return { success: false, error: INVALID_LOGIN };
+  } catch (error) {
+    if (error instanceof PasswordCapacityError) return { success: false, error: error.message };
+    throw error;
+  }
+  if (!user?.passwordHash) return { success: false, error: INVALID_LOGIN };
   if (user.status === "PENDING") return { success: false, error: "La solicitud de tu empresa está pendiente de aprobación por KR System." };
   if (user.status !== "ACTIVE") return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
 
@@ -278,6 +314,7 @@ export async function createInvexTeamUser(formData: FormData): Promise<ActionRes
   if (!roleId || !branchId) return { success: false, error: "Selecciona un rol y una sucursal activa." };
 
   try {
+    const passwordHash = await hashPassword(password);
     const created = await withTenant(session.companyId, async (tx) => {
       const [role, branch] = await Promise.all([
         tx.companyRole.findFirst({ where: { id: roleId, companyId: session.companyId }, select: { id: true } }),
@@ -287,7 +324,7 @@ export async function createInvexTeamUser(formData: FormData): Promise<ActionRes
       await tx.user.create({
         data: {
           email,
-          passwordHash: hashPassword(password),
+          passwordHash,
           companyId: session.companyId,
           branchId: branch.id,
           status: "ACTIVE",
@@ -304,6 +341,7 @@ export async function createInvexTeamUser(formData: FormData): Promise<ActionRes
     if (!created) return { success: false, error: "El rol o la sucursal ya no están disponibles." };
     return { success: true };
   } catch (error) {
+    if (error instanceof PasswordCapacityError) return { success: false, error: error.message };
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return { success: false, error: "Ese correo ya tiene una cuenta en Invex." };
     throw error;
   }
@@ -439,8 +477,7 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
 
   const ip = await requestIp();
   const ipAllowed = await consumeAttempt("signup-ip", ip, SIGNUP_IP_LIMIT);
-  const emailAllowed = await consumeAttempt("signup-email", email, SIGNUP_IP_LIMIT);
-  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiadas solicitudes. Espera e intenta de nuevo." };
+  if (!ipAllowed || !await consumeAttempt("signup-email", email, SIGNUP_IP_LIMIT)) return { success: false, error: "Demasiadas solicitudes. Espera e intenta de nuevo." };
   if (!await verifyInvexTurnstileToken(turnstileToken, ip)) {
     return { success: false, error: "No pudimos verificar que eres humano. Intenta de nuevo." };
   }
@@ -479,7 +516,13 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const expiresAt = new Date(Date.now() + SIGNUP_CODE_TTL_MS);
   const resendAt = new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS);
-  const passwordHash = hashPassword(password);
+  let passwordHash: string;
+  try {
+    passwordHash = await hashPassword(password);
+  } catch (error) {
+    if (error instanceof PasswordCapacityError) return { success: false, error: error.message };
+    throw error;
+  }
 
   try {
     if (previous) {
@@ -509,6 +552,9 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
   const normalizedCode = code.trim();
   if (!/^[\da-f-]{36}$/i.test(id) || !/^\d{6}$/.test(normalizedCode)) return { success: false, error: "El código venció o no es válido. Solicita uno nuevo." };
 
+  if (!await consumeAttempt("signup-verify-ip", await requestIp(), 60)) {
+    return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
+  }
   try {
     const result = await withSignupContext({ registrationId: id }, async (tx) => {
       const claimed = await tx.registrationRequest.updateMany({ where: { id, verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
@@ -590,7 +636,7 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
 export async function resendInvexSignupCode(verificationId: string): Promise<ActionResult> {
   const id = verificationId.trim();
   if (!/^[\da-f-]{36}$/i.test(id)) return { success: false, error: "Esta verificación venció. Vuelve a empezar el registro." };
-  if (!await consumeAttempt("signup-resend", id, 10)) return { success: false, error: "Solicitaste demasiados códigos. Espera 15 minutos e intenta de nuevo." };
+  if (!await consumeAttempt("signup-resend-ip", await requestIp(), 30) || !await consumeAttempt("signup-resend", id, 10)) return { success: false, error: "Solicitaste demasiados códigos. Espera 15 minutos e intenta de nuevo." };
   const request = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.findUnique({ where: { id } }));
   if (!request || request.verifiedAt || request.status !== "PENDING") {
     return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };

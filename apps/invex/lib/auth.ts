@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { withTenant } from "@/lib/tenant";
 
@@ -187,23 +187,6 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
     };
   });
 });
-
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString("hex");
-  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  try {
-    const [salt, hash] = stored.split(":");
-    if (!salt || !hash) return false;
-    const derived = scryptSync(password, salt, 64);
-    const expected = Buffer.from(hash, "hex");
-    return derived.length === expected.length && timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
-}
 
 export function computePinKey(companyId: string, pin: string): string {
   return createHmac("sha256", authSecret()).update(`${companyId}:${pin}`).digest("hex");
