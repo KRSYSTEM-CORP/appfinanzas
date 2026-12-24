@@ -1,0 +1,60 @@
+// Run against a disposable local database migrated with the Invex migrations.
+// CATALOG_TEST_DATABASE_URL must name invex_catalog_test on localhost.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { archiveCatalogProductInTransaction, productCatalogVersion, updateCatalogProductInTransaction } from "../lib/product-catalog-store.ts";
+
+const url = process.env.CATALOG_TEST_DATABASE_URL;
+if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname) || new URL(url).pathname !== "/invex_catalog_test") {
+  throw new Error("Use exclusivamente la base local invex_catalog_test.");
+}
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+test("PostgreSQL: aislamiento, edición concurrente, stock y archivado histórico", async () => {
+  const suffix = randomUUID();
+  const company = await db.company.create({ data: { name: "Catálogo " + suffix } });
+  const branch = await db.branch.create({ data: { companyId: company.id, name: "Principal" } });
+  const user = await db.user.create({ data: { companyId: company.id, branchId: branch.id, email: suffix + "@example.test" } });
+  const product = await db.product.create({ data: { companyId: company.id, branchId: branch.id, name: "Arroz" } });
+  await db.invexProductBarcode.create({ data: { companyId: company.id, branchId: branch.id, productId: product.id, barcode: suffix, source: "INTERNAL" } });
+  const context = { companyId: company.id, branchId: branch.id, userId: user.id };
+  const transaction = (fn, companyId = company.id) => db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE invex_runtime`;
+    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
+    return fn(tx);
+  }, { timeout: 20000 });
+  const version = productCatalogVersion(product);
+  const edit = (name) => transaction((tx) => updateCatalogProductInTransaction(tx, context, {
+    id: product.id, version, name, sku: null, category: null, lowStockThreshold: "2",
+  }));
+  const results = await Promise.allSettled([edit("Arroz blanco"), edit("Arroz integral")]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(results.filter((r) => r.status === "rejected").length, 1);
+  const current = await db.product.findUniqueOrThrow({ where: { id: product.id } });
+  const archive = (ctx = context, companyId = company.id) => transaction(
+    (tx) => archiveCatalogProductInTransaction(tx, ctx, { id: product.id, version: productCatalogVersion(current) }), companyId,
+  );
+  await assert.rejects(archive({ ...context, branchId: "otra" }));
+  await assert.rejects(archive(context, "otra-empresa"));
+  await db.product.update({ where: { id: product.id }, data: { stock: 1 } });
+  await assert.rejects(archive(), /existencias/);
+  await db.product.update({ where: { id: product.id }, data: { stock: 0 } });
+  const order = await db.invexPurchaseOrder.create({ data: { companyId: company.id, branchId: branch.id, orderNumber: suffix, supplierName: "Proveedor", orderDate: new Date() } });
+  await db.invexPurchaseOrderItem.create({ data: { companyId: company.id, branchId: branch.id, purchaseOrderId: order.id, productId: product.id, productName: current.name, quantityOrdered: 3 } });
+  await assert.rejects(archive(), /pendiente/);
+  const warehouse = await db.invexWarehouse.create({ data: { companyId: company.id, branchId: branch.id, name: "Almacén", code: "A" } });
+  const location = await db.invexLocation.create({ data: { companyId: company.id, branchId: branch.id, warehouseId: warehouse.id, code: "L" } });
+  await db.invexPurchaseOrderItem.deleteMany({ where: { purchaseOrderId: order.id } });
+  await db.invexInventoryLevel.create({ data: { companyId: company.id, branchId: branch.id, productId: product.id, warehouseId: warehouse.id, locationId: location.id, quantity: 1 } });
+  await assert.rejects(archive(), /ubicación/);
+  await db.invexInventoryLevel.updateMany({ where: { productId: product.id }, data: { quantity: 0 } });
+  await archive();
+  await archive();
+  assert.equal((await db.product.findUniqueOrThrow({ where: { id: product.id } })).isActive, false);
+  const codes = await db.invexProductBarcode.findMany({ where: { productId: product.id } });
+  assert.equal(codes.length, 1);
+  assert.equal(codes[0].isActive, false);
+});
+test.after(async () => { await db.$disconnect(); });

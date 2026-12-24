@@ -17,7 +17,7 @@ import { createSignupOwner } from "@/lib/signup-owner";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
-import { requireInvexAdmin, requireInvexTeamAdmin } from "@/lib/guards";
+import { requireInvexCodeAdmin, requireInvexTeamAdmin } from "@/lib/guards";
 
 const AUTH_WINDOW_MS = 15 * 60_000;
 const LOGIN_LIMIT = 8;
@@ -56,7 +56,7 @@ function productBarcodeSymbology(code: string): "CODE128" | "EAN13" | "EAN8" | "
 }
 
 export async function createInvexProduct(formData: FormData): Promise<CreateInvexProductResult> {
-  const session = await requireInvexAdmin();
+  const session = await requireInvexCodeAdmin();
   const branchId = session.branchId;
   if (!branchId) return { success: false, error: "Tu perfil necesita una sucursal activa para registrar productos." };
 

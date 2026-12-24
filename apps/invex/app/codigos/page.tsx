@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, Barcode, Clock3, PackageSearch, Search, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { BarcodeGenerator } from "@/components/barcode-generator";
+import { ProductCreateDialog } from "@/components/product-create-dialog";
 import { requireInvexBarcodeAccess } from "@/lib/guards";
 import { withTenant } from "@/lib/tenant";
 
@@ -15,10 +16,11 @@ function one(value: string | string[] | undefined): string {
 }
 
 function safeReturnTo(value: string): string | null {
-  if (!value || (!value.startsWith("/recepciones/") && !value.startsWith("/salidas/")) || value.startsWith("//") || value.includes("\\")) return null;
+  const allowed = (path: string) => ["/recepciones/", "/salidas/", "/entradas-sin-orden/"].some((prefix) => path.startsWith(prefix));
+  if (!value || !allowed(value) || value.startsWith("//") || value.includes("\\")) return null;
   try {
     const url = new URL(value, "https://invex.local");
-    if (url.origin !== "https://invex.local" || (!url.pathname.startsWith("/recepciones/") && !url.pathname.startsWith("/salidas/"))) return null;
+    if (url.origin !== "https://invex.local" || !allowed(url.pathname)) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return null;
@@ -155,6 +157,11 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5 text-green" />{canManage ? "Generación habilitada para gerencia" : "Perfil de consulta"}</div>
       </section>
 
+      {canManage && <div className="mt-4 flex flex-wrap gap-2">
+        <ProductCreateDialog canReceive={session.canManagePurchases} />
+        <Link href="/codigos/productos" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep"><PackageSearch className="size-4" />Gestionar productos</Link>
+      </div>}
+
       {returnTo && <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-brand/15 bg-brand/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-ink"><span className="font-semibold">Vuelve al documento:</span> registra el código y luego continúa con el escaneo.</p><Link href={returnTo} className="shrink-0 text-[11px] font-semibold text-brand hover:text-brand-deep">Regresar ahora</Link></div>}
       {requestedCode && !productId && <section className="mt-5 overflow-hidden rounded-[22px] border border-amber/20 bg-amber/5">
         <div className="border-b border-amber/15 px-4 py-4 sm:px-5"><p className="text-xs font-semibold text-amber">Código sin producto asignado</p><p className="mt-1 break-all font-mono text-[11px] text-ink">{requestedCode}</p><p className="mt-1 text-[10px] leading-5 text-ink-muted">Busca el producto y asígnale este código. También puedes agregar códigos de caja aunque el producto ya tenga otro código activo.</p>
@@ -169,7 +176,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         <Metric label="Lecturas recientes" value={number(data.historyRows.length)} icon={<Clock3 className="size-4" />} />
       </section>
 
-      {productId && (selectedProduct ? <div className="mt-5"><BarcodeGenerator key={`${selectedProduct.id}:${requestedCode}`} product={selectedProduct} canManage={canManage} initialCode={initialCode} existingBarcode={data.selectedBarcode} returnTo={returnTo} /></div> : <p role="status" className="mt-5 rounded-2xl border border-amber/20 bg-amber/5 px-4 py-3 text-xs text-amber">El producto solicitado no existe, no está activo o no participa en el control de existencias de esta sucursal.</p>)}
+      {productId && (selectedProduct ? <div className="mt-5"><BarcodeGenerator key={`${selectedProduct.id}:${requestedCode}`} product={selectedProduct} canManage={canManage} canReceive={session.canManagePurchases} initialCode={initialCode} existingBarcode={data.selectedBarcode} returnTo={returnTo} /></div> : <p role="status" className="mt-5 rounded-2xl border border-amber/20 bg-amber/5 px-4 py-3 text-xs text-amber">El producto solicitado no existe, no está activo o no participa en el control de existencias de esta sucursal.</p>)}
 
       <section className="mt-6 rounded-[22px] border border-line bg-surface p-4 sm:p-5">
         <form action="/codigos" className="flex flex-col gap-2.5 sm:flex-row">

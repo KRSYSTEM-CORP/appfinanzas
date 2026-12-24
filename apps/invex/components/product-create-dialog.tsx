@@ -9,7 +9,7 @@ import { createInvexProduct } from "@/lib/actions";
 
 type CreatedProduct = { id: string; barcode: string; generatedBarcode: boolean };
 
-export function ProductCreateDialog() {
+export function ProductCreateDialog({ canReceive = false }: { canReceive?: boolean }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const operationRef = useRef<string | null>(null);
@@ -115,6 +115,7 @@ export function ProductCreateDialog() {
                 <div className="mx-auto mt-5 flex max-w-sm items-center justify-center gap-2 rounded-2xl border border-line bg-surface-soft/70 px-4 py-3"><Barcode className="size-4 shrink-0 text-brand" /><span className="break-all font-mono text-sm font-semibold tracking-wider">{created.barcode}</span></div>
                 <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
                   <Link href={`/codigos?producto=${encodeURIComponent(created.id)}`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep"><Printer className="size-4" />Ver e imprimir etiqueta</Link>
+                  {canReceive && <Link href={`/entradas-sin-orden?${new URLSearchParams({ producto: created.id, codigo: created.barcode })}`} className="inline-flex h-11 items-center justify-center rounded-xl border border-brand/30 px-4 text-xs font-semibold text-brand hover:bg-brand/5">Registrar entrada</Link>}
                   <button type="button" onClick={closeDialog} className="h-11 rounded-xl border border-line px-4 text-xs font-semibold transition hover:bg-surface-soft">Listo</button>
                 </div>
               </div>
