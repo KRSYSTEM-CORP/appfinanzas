@@ -38,6 +38,9 @@
     "typescript": "^5"
   },
   "overrides": {
-    "effect": "3.22.5"
+    "effect": "3.22.5",
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }
