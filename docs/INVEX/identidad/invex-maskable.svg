@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Invex</title>
+  <rect width="512" height="512" fill="#433ddd"/>
+  <path transform="translate(76 196) scale(.88 1.5)" fill="#fff" d="M0 0h20v80H0zM31 0h23l43 51V0h22v80H96L53 29v51H31zM125 0h24l31 55 30-55h24l-45 80h-19zM240 0h70v18h-47v13h42v17h-42v14h48v18h-71zM316 0h27l18 25 18-25h27l-31 39 33 41h-28l-20-27-20 27h-28l34-41z"/>
+</svg>

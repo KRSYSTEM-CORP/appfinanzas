@@ -10,6 +10,7 @@ import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatf
 import { withAuthLoginKey, withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
 import { withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
+import { recordInvexApprovalAudit } from "@/lib/approval-audit";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
 import { requireInvexAdmin, requireInvexTeamAdmin } from "@/lib/guards";
@@ -690,19 +691,18 @@ export async function reviewInvexRegistration(
         data: { status: decision === "APPROVE" ? "ACTIVE" : "SUSPENDED" },
       });
       if (changedUser.count !== 1) throw new Error("La cuenta cambió durante la revisión.");
-      await tx.invexApprovalAudit.create({
-        data: {
-          companyId: request.companyId,
-          platformAdminId: admin.id,
-          registrationRequestId: request.id,
-          action: status,
-          reason: decision === "APPROVE" ? null : cleanReason,
-        },
-        select: { id: true },
+      await recordInvexApprovalAudit(tx, {
+        companyId: request.companyId,
+        platformAdminId: admin.id,
+        registrationRequestId: request.id,
+        action: status,
+        reason: decision === "APPROVE" ? null : cleanReason,
       });
       return { email: request.email, companyName: request.companyName };
     });
-  } catch {
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("Invex registration review failed", { code });
     return { success: false, error: "No pudimos guardar la decisión. Actualiza la página e intenta de nuevo." };
   }
   if (!notice) return { success: false, error: "La solicitud ya fue revisada o no está disponible." };

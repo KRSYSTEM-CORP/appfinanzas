@@ -52,3 +52,7 @@ npm run dev
 ```
 
 `npm run build` generates the Prisma client and compiles the standalone server. This app has its own Docker image and runs as a non-root user. `npm run dev` uses port 3011; the container listens on 3000. `GET /api/health` returns `200` when Invex can query PostgreSQL and `503` when it cannot, without exposing connection details.
+
+## Documentación y marca
+
+El [índice de Invex](../../docs/INVEX/README.md) reúne el manual de usuario, la guía de administración, la arquitectura, la operación técnica y los archivos de identidad visual. La aplicación publica su manifiesto en `/manifest.webmanifest` y proporciona iconos para navegador, Apple y pantallas de inicio, además de la imagen de vista previa para enlaces.
