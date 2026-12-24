@@ -80,8 +80,10 @@ export async function archiveCatalogProductInTransaction(tx: Prisma.TransactionC
         WHERE i."companyId" = ${companyId} AND i."branchId" = ${branchId}
           AND i."productId" = ${product.id} AND r."status" = 'DRAFT'
       ) OR EXISTS (
-        SELECT 1 FROM "InvexPurchaseOrderItem" p
+        SELECT 1 FROM "InvexPurchaseOrderItem" p JOIN "InvexPurchaseOrder" o
+          ON o."id" = p."purchaseOrderId" AND o."companyId" = p."companyId" AND o."branchId" = p."branchId"
         WHERE p."companyId" = ${companyId} AND p."branchId" = ${branchId} AND p."productId" = ${product.id}
+          AND o."cancelledAt" IS NULL
           AND p."quantityOrdered" > COALESCE((
             SELECT SUM(i."quantity") FROM "InvexReceiptItem" i JOIN "InvexReceipt" r
               ON r."id" = i."receiptId" AND r."companyId" = i."companyId" AND r."branchId" = i."branchId"

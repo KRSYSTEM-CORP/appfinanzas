@@ -102,7 +102,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
       const result = await openMobileDispatch(preferredId);
       if (!result.ok) { setScanError(result.error); setModal("scan"); return; }
       setModal(null);
-      router.push(`/salidas/${encodeURIComponent(result.id)}?escanear=1`);
+      router.push(`/salidas/${encodeURIComponent(result.id)}?escanear=1&intento=${Date.now()}`);
       router.refresh();
     } catch {
       setScanError("No se pudo abrir la salida. Intenta nuevamente."); setModal("scan");
