@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, Boxes, Check, ChevronDown,
-  ClipboardCheck, ClipboardList, Command, Home, LogOut, Moon, MoreHorizontal,
+  ClipboardCheck, ClipboardList, Command, History, Home, LogOut, Moon, MoreHorizontal,
   ScanLine, Search, Sun, UsersRound, Barcode, X,
 } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
@@ -14,12 +14,12 @@ import type { BarcodeScanSource } from "@/components/barcode-capture";
 const BarcodeCapture = dynamic(() => import("@/components/barcode-capture").then((module) => module.BarcodeCapture), { ssr: false });
 import { recordBarcodeScan } from "@/lib/warehouse-actions";
 
-export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals";
+export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history";
 export type NavItem = { href: string; label: string; icon: NavIcon; group: string };
 const icons = {
   home: Home, warehouse: Boxes, orders: ClipboardList, in: ArrowDownToLine,
   out: ArrowUpFromLine, codes: Barcode, reports: BarChart3, team: UsersRound,
-  approvals: ClipboardCheck,
+  approvals: ClipboardCheck, history: History,
 };
 
 function NavGlyph({ name, size = 20 }: { name: NavIcon; size?: number }) {

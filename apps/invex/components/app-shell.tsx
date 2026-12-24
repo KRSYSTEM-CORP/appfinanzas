@@ -26,7 +26,10 @@ export function AppShell({ session, children }: { session: InvexSession; active:
 }
 
 export function PlatformShell({ admin, children }: { admin: InvexPlatformAdmin; children: ReactNode }) {
-  const items: NavItem[] = [{ href: "/admin/aprobaciones", label: "Aprobaciones", icon: "approvals", group: "Plataforma" }];
+  const items: NavItem[] = [
+    { href: "/admin/aprobaciones", label: "Aprobaciones", icon: "approvals", group: "Plataforma" },
+    { href: "/admin/historial", label: "Historial de empresas", icon: "history", group: "Plataforma" },
+  ];
   return <InvexFrame items={items} company="KR System" branch="Plataforma" person={admin.name}
     role="Administrador de plataforma" logoutAction={logoutInvexPlatformAdmin}>{children}</InvexFrame>;
 }
