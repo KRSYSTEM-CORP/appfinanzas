@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { BarcodeCapture, type BarcodeScanSource } from "@/components/barcode-capture";
 import { addReceiptScan, recordBarcodeScan } from "@/lib/warehouse-actions";
 
@@ -11,6 +11,7 @@ type ScannedProduct = ProductChoice & { barcodeId: string; unitFactor: number; p
 
 export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; products: ProductChoice[] }) {
   const router = useRouter();
+  const operation = useRef<string | null>(null);
   const [scanned, setScanned] = useState<{ code: string; product: ScannedProduct } | null>(null);
   const [unknownCode, setUnknownCode] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
@@ -50,11 +51,12 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
     setError("");
     startTransition(async () => {
       try {
-        const result = await addReceiptScan({ receiptId, code: scanned.code, packageCount, batchNumber, expirationDate });
+        const result = await addReceiptScan({ operationId: operation.current ??= crypto.randomUUID(), receiptId, code: scanned.code, packageCount, batchNumber, expirationDate });
         if (!result.ok) {
           setError(result.error);
           return;
         }
+        operation.current = null;
         const total = Number(packageCount || 0) * scanned.product.unitFactor;
         setMessage(`${scanned.product.name}: ${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(total)} ${scanned.product.unit} agregados a la recepción.`);
         setScanned(null);
@@ -83,7 +85,7 @@ export function ReceiptScanPanel({ receiptId, products }: { receiptId: string; p
             <label className="mt-4 block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Cantidad de {scanned.product.packageLabel}</span><input autoFocus type="number" min="0.001" step="0.001" inputMode="decimal" value={packageCount} onChange={(event) => setPackageCount(event.target.value)} className="h-11 w-full rounded-xl border border-line px-3 text-sm outline-none focus:border-brand" /></label>
             <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="block"><span className="mb-1.5 block text-[11px] text-ink-muted">Lote <span className="text-ink-muted/70">(opcional)</span></span><input value={batchNumber} onChange={(event) => setBatchNumber(event.target.value)} maxLength={100} className="h-10 w-full rounded-xl border border-line px-3 text-xs outline-none focus:border-brand" /></label><label className="block"><span className="mb-1.5 block text-[11px] text-ink-muted">Vencimiento <span className="text-ink-muted/70">(opcional)</span></span><input type="date" value={expirationDate} onChange={(event) => setExpirationDate(event.target.value)} className="h-10 w-full rounded-xl border border-line px-3 text-xs outline-none focus:border-brand" /></label></div>
             {error && <p role="alert" className="mt-3 text-xs text-red">{error}</p>}
-            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={pending} onClick={() => setScanned(null)} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold hover:bg-surface-soft">Cancelar</button><button type="button" disabled={pending || !packageCount} onClick={saveScan} className="h-10 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60">{pending ? "Agregando…" : "Agregar a la entrada"}</button></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={pending} onClick={() => { operation.current = null; setScanned(null); }} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold hover:bg-surface-soft">Cancelar</button><button type="button" disabled={pending || !packageCount} onClick={saveScan} className="h-10 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60">{pending ? "Agregando…" : "Agregar a la entrada"}</button></div>
           </div>
         </div>
       )}

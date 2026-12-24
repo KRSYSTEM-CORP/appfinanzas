@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPurchaseOrder } from "@/lib/warehouse-actions";
 
@@ -9,6 +9,7 @@ type Line = { productId: string; quantity: string };
 
 export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
   const router = useRouter();
+  const operation = useRef<string | null>(null);
   const [lines, setLines] = useState<Line[]>([{ productId: "", quantity: "1" }]);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -22,6 +23,7 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
     setError("");
     const form = event.currentTarget;
     const data = new FormData(form);
+    data.set("operationId", operation.current ??= crypto.randomUUID());
     lines.forEach((line) => {
       if (!line.productId) return;
       data.append("productId", line.productId);
@@ -31,6 +33,7 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
       try {
         const result = await createPurchaseOrder(data);
         if (result.ok && result.id) {
+          operation.current = null;
           router.push(`/ordenes/${result.id}`);
           router.refresh();
         } else if (!result.ok) setError(result.error);

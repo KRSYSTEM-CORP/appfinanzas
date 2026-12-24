@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, Barcode, Check, LoaderCircle, Plus, ShieldCheck } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BarcodeLabel } from "@/components/barcode-label";
 import { createInternalBarcode } from "@/lib/warehouse-actions";
@@ -24,6 +24,7 @@ export function BarcodeGenerator({
   returnTo: string | null;
 }) {
   const router = useRouter();
+  const operation = useRef<string | null>(null);
   const [code, setCode] = useState(initialCode);
   const [packageLabel, setPackageLabel] = useState("unidad");
   const [unitFactor, setUnitFactor] = useState("1");
@@ -39,6 +40,7 @@ export function BarcodeGenerator({
     startTransition(async () => {
       try {
         const result = await createInternalBarcode({
+          operationId: operation.current ??= crypto.randomUUID(),
           productId: product.id,
           barcode: code.trim() || undefined,
           packageLabel,
@@ -48,6 +50,7 @@ export function BarcodeGenerator({
           setError(result.error);
           return;
         }
+        operation.current = null;
         const finalCode = result.code ?? code.trim();
         setCreatedCode(finalCode);
         setCode("");
