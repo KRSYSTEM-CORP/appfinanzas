@@ -830,7 +830,7 @@ GRANT SELECT ("id"), INSERT ("id", "companyId", "branchId", "name", "code", "isD
 GRANT SELECT ("id"), INSERT ("id", "companyId", "branchId", "warehouseId", "code", "description", "isDefault", "isActive", "createdAt")
     ON TABLE public."InvexLocation" TO invex_signup;
 
-GRANT SELECT ("id", "companyId", "approvalStatus")
+GRANT SELECT ("id", "approvalStatus")
     ON TABLE public."Company" TO invex_platform_admin;
 GRANT UPDATE ("approvalStatus", "approvedByAdminId", "approvedAt", "rejectedByAdminId", "rejectedAt", "rejectionReason", "suspendedByAdminId", "suspendedAt", "suspensionReason", "updatedAt")
     ON TABLE public."Company" TO invex_platform_admin;
