@@ -131,6 +131,7 @@ if [[ -f "$compose_dir/legacy-import.env" ]]; then
     exit 2
   fi
   docker_run run --rm --network kr-net --env-file "$compose_dir/migration.env" --env-file "$compose_dir/legacy-import.env" "kr-invex-migrator:${tag}" node prisma/bootstrap/migrate-legacy-invex.mjs
+  rm -f "$compose_dir/legacy-import.env"
 fi
 docker_run build --build-arg "NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY=${turnstile_site_key}" -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex:${tag}" "$source_dir/apps/invex"
 
