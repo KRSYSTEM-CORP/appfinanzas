@@ -20,8 +20,10 @@ async function png(svg, size) {
 for (const size of [192, 512]) {
   await writeFile(path.join(brand, `invex-icon-${size}.png`), await png(icon, size));
 }
-await writeFile(path.join(brand, "invex-maskable-512.png"), await png(maskable, 512));
-await writeFile(path.join(app, "apple-icon.png"), await png(maskable, 180));
+for (const size of [192, 512]) {
+  await writeFile(path.join(brand, `invex-maskable-${size}.png`), await png(maskable, size));
+}
+await writeFile(path.join(app, "apple-icon2.png"), await png(maskable, 180));
 await writeFile(path.join(brand, "invex-share.png"), await sharp(share).png().toBuffer());
 
 // Multi-resolution ICO with PNG-encoded images, supported by modern browsers.
