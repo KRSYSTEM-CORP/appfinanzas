@@ -7,6 +7,7 @@ RUN npm ci
 FROM dependencies AS migrator
 WORKDIR /app
 COPY . .
+RUN npx prisma generate
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 FROM node:22-alpine AS builder
