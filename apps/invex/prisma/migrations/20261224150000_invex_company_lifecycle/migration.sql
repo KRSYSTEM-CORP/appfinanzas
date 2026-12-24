@@ -68,3 +68,6 @@ GRANT INSERT ("fiscalLegalName", "fiscalRif", "fiscalAddress", "fiscalPhone", "b
 GRANT SELECT ("id", "firstName", "lastName", "phone", "role", "status", "createdAt", "tokenVersion")
   ON public."User" TO invex_platform_admin;
 GRANT UPDATE ("tokenVersion") ON public."User" TO invex_platform_admin;
+GRANT SELECT ("fiscalLegalName", "fiscalRif", "fiscalAddress", "fiscalPhone", "businessCountry",
+  "businessWhatsapp", "businessInstagram", "ownerPhone")
+  ON public."RegistrationRequest" TO invex_platform_admin;

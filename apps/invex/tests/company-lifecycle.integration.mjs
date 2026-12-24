@@ -47,6 +47,11 @@ test("platform lifecycle preserves history, revokes sessions and prevents restor
     const visible = await platform(async (tx) => ({
       admins: await tx.platformAdmin.findMany({ select: { id: true } }),
       audits: await tx.invexApprovalAudit.findMany({ where: { companyId }, select: { platformAdminId: true } }),
+      requests: await tx.registrationRequest.findMany({ where: { companyId }, select: {
+        companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true, status: true,
+        fiscalLegalName: true, fiscalRif: true, fiscalAddress: true, fiscalPhone: true, businessCountry: true,
+        businessWhatsapp: true, businessInstagram: true, ownerPhone: true,
+      } }),
       company: await tx.company.findUnique({ where: { id: companyId }, select: {
         id: true, name: true, phone: true, approvalStatus: true, createdAt: true, updatedAt: true,
         approvedAt: true, rejectedAt: true, rejectionReason: true, suspendedAt: true, suspensionReason: true,
@@ -55,8 +60,8 @@ test("platform lifecycle preserves history, revokes sessions and prevents restor
         contactName: true, contactEmail: true, ownerPhone: true,
         registrationRequests: { where: { verifiedAt: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1,
           select: { ownerFirstName: true, ownerLastName: true, email: true, phone: true, createdAt: true, verifiedAt: true } },
-        users: { where: { role: "GERENTE" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 51,
-          select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true } },
+        users: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+          select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, status: true, createdAt: true } },
         approvalAudits: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
           select: { id: true, action: true, reason: true, createdAt: true, platformAdminId: true } },
       } }),

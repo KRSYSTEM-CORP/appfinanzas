@@ -45,7 +45,12 @@ export async function listInvexCompanies(input: { query?: string; status?: strin
   };
 }
 
-export async function getInvexCompany(id: string) {
+function beforeCursor(value?: string) {
+  const cursor = decodeApprovalCursor(value);
+  return cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {};
+}
+
+export async function getInvexCompany(id: string, cursors: { users?: string; audits?: string; requests?: string } = {}) {
   const admin = await requireInvexPlatformAdmin();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
   return withPlatformAdmin(admin.id, async (tx) => {
@@ -59,17 +64,32 @@ export async function getInvexCompany(id: string) {
         contactName: true, contactEmail: true, ownerPhone: true,
         registrationRequests: { where: { verifiedAt: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1,
           select: { ownerFirstName: true, ownerLastName: true, email: true, phone: true, createdAt: true, verifiedAt: true } },
-        users: { where: { role: "GERENTE" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 51,
-          select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, createdAt: true } },
-        approvalAudits: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+        users: { where: beforeCursor(cursors.users), orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+          select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, status: true, createdAt: true } },
+        approvalAudits: { where: beforeCursor(cursors.audits), orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
           select: { id: true, action: true, reason: true, createdAt: true, platformAdminId: true } },
       },
     });
     if (!company) return null;
     const request = company.registrationRequests[0];
-    const owner = company.users[0];
+    const owner = await tx.user.findFirst({
+      where: { companyId: id, role: "GERENTE" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { firstName: true, lastName: true, email: true, phone: true },
+    });
+    const requests = await tx.registrationRequest.findMany({
+      where: { companyId: id, verifiedAt: { not: null }, ...beforeCursor(cursors.requests) },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+      select: { id: true, companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true,
+        createdAt: true, verifiedAt: true, status: true, fiscalLegalName: true, fiscalRif: true,
+        fiscalAddress: true, fiscalPhone: true, businessCountry: true, businessWhatsapp: true,
+        businessInstagram: true, ownerPhone: true },
+    });
+    const next = (rows: Array<{ createdAt: Date; id: string }>) => rows.length > 50
+      ? encodeApprovalCursor(rows[49].createdAt, rows[49].id) : null;
     return {
       ...company,
+      users: company.users.slice(0, 50), approvalAudits: company.approvalAudits.slice(0, 50), requests: requests.slice(0, 50),
+      nextUsers: next(company.users), nextAudits: next(company.approvalAudits), nextRequests: next(requests),
       contactName: company.contactName || [request?.ownerFirstName || owner?.firstName, request?.ownerLastName || owner?.lastName].filter(Boolean).join(" ") || null,
       contactEmail: company.contactEmail || request?.email || owner?.email || null,
       ownerPhone: company.ownerPhone || request?.phone || owner?.phone || null,
