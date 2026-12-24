@@ -12,7 +12,7 @@ const app = path.join(root, "app");
 await mkdir(brand, { recursive: true });
 const icon = await readFile(path.join(brand, "invex-icon.svg"));
 const maskable = await readFile(path.join(brand, "invex-maskable.svg"));
-const install = await readFile(path.join(brand, "invex-install.svg"));
+const install = await readFile(path.join(brand, "invex-pwa.svg"));
 const share = await readFile(path.join(brand, "invex-share.svg"));
 
 async function png(svg, size) {
@@ -24,13 +24,18 @@ for (const size of [192, 512]) {
 for (const size of [192, 512]) {
   await writeFile(path.join(brand, `invex-maskable-${size}.png`), await png(maskable, size));
 }
-// New filenames avoid stale PWA and OS icon caches. All installation
-// variants use the same full-bleed, centered mark.
+// The full wordmark is used at every installation size. New URLs also
+// allow devices to replace the previously cached single-letter icon.
+await writeFile(path.join(brand, "invex-install.svg"), install);
 for (const size of [192, 512]) {
-  await writeFile(path.join(brand, `invex-install-${size}.png`), await png(install, size));
+  const image = await png(install, size);
+  await writeFile(path.join(brand, `invex-install-${size}.png`), image);
+  await writeFile(path.join(brand, `invex-pwa-${size}.png`), image);
 }
-await writeFile(path.join(app, "apple-icon3.png"), await png(install, 180));
-await writeFile(path.join(brand, "invex-share.png"), await sharp(share).png().toBuffer());
+await writeFile(path.join(app, "apple-icon4.png"), await png(install, 180));
+const shareImage = await sharp(share).png().toBuffer();
+await writeFile(path.join(brand, "invex-share.png"), shareImage);
+await writeFile(path.join(brand, "invex-share-v2.png"), shareImage);
 
 // Multi-resolution ICO with PNG-encoded images, supported by modern browsers.
 const frames = await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await png(install, size) })));
