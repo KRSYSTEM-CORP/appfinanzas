@@ -137,7 +137,7 @@ if [[ -f "$compose_dir/legacy-import.env" ]]; then
     echo "legacy-import.env debe tener modo 600 y SOURCE_DATABASE_URL configurado." >&2
     exit 2
   fi
-  if [[ ! -f "$source_dir/prisma/bootstrap/migrate-legacy-invex.mjs" ]]; then
+  if [[ ! -f "$source_dir/apps/invex/prisma/bootstrap/migrate-legacy-invex.mjs" ]]; then
     echo "La revisión no contiene el importador Invex configurado en legacy-import.env." >&2
     exit 2
   fi
