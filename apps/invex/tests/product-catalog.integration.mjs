@@ -1,5 +1,5 @@
 // Run against a disposable local database migrated with the Invex migrations.
-// CATALOG_TEST_DATABASE_URL must name invex_catalog_test on localhost.
+// CATALOG_TEST_DATABASE_URL must name an invex_catalog_test database on localhost.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
@@ -8,7 +8,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { archiveCatalogProductInTransaction, productCatalogVersion, updateCatalogProductInTransaction } from "../lib/product-catalog-store.ts";
 
 const url = process.env.CATALOG_TEST_DATABASE_URL;
-if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname) || new URL(url).pathname !== "/invex_catalog_test") {
+if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname) || !/^\/invex_catalog_test(?:_[a-z0-9_]+)?$/.test(new URL(url).pathname)) {
   throw new Error("Use exclusivamente la base local invex_catalog_test.");
 }
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
@@ -18,7 +18,7 @@ test("PostgreSQL: aislamiento, edición concurrente, stock y archivado históric
   const branch = await db.branch.create({ data: { companyId: company.id, name: "Principal" } });
   const user = await db.user.create({ data: { companyId: company.id, branchId: branch.id, email: suffix + "@example.test" } });
   const product = await db.product.create({ data: { companyId: company.id, branchId: branch.id, name: "Arroz" } });
-  await db.invexProductBarcode.create({ data: { companyId: company.id, branchId: branch.id, productId: product.id, barcode: suffix, source: "INTERNAL" } });
+  const barcode = await db.invexProductBarcode.create({ data: { companyId: company.id, branchId: branch.id, productId: product.id, barcode: suffix, source: "INTERNAL" } });
   const context = { companyId: company.id, branchId: branch.id, userId: user.id };
   const transaction = (fn, companyId = company.id) => db.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE invex_runtime`;
@@ -46,7 +46,17 @@ test("PostgreSQL: aislamiento, edición concurrente, stock y archivado históric
   await assert.rejects(archive(), /pendiente/);
   const warehouse = await db.invexWarehouse.create({ data: { companyId: company.id, branchId: branch.id, name: "Almacén", code: "A" } });
   const location = await db.invexLocation.create({ data: { companyId: company.id, branchId: branch.id, warehouseId: warehouse.id, code: "L" } });
-  await db.invexPurchaseOrderItem.deleteMany({ where: { purchaseOrderId: order.id } });
+  await db.invexPurchaseOrder.update({ where: { id: order.id }, data: { cancelledAt: new Date(), cancelledById: user.id } });
+  const manual = await db.invexManualReceipt.create({ data: {
+    companyId: company.id, branchId: branch.id, warehouseId: warehouse.id, reference: suffix,
+    kind: "OTHER", reason: "Ingreso de prueba", createdById: user.id,
+  } });
+  await db.invexManualReceiptItem.create({ data: {
+    companyId: company.id, branchId: branch.id, receiptId: manual.id, warehouseId: warehouse.id,
+    locationId: location.id, productId: product.id, barcodeId: barcode.id, scannedCode: suffix, quantity: 1,
+  } });
+  await assert.rejects(archive(), /pendiente/);
+  await db.invexManualReceipt.update({ where: { id: manual.id }, data: { status: "CANCELLED" } });
   await db.invexInventoryLevel.create({ data: { companyId: company.id, branchId: branch.id, productId: product.id, warehouseId: warehouse.id, locationId: location.id, quantity: 1 } });
   await assert.rejects(archive(), /ubicación/);
   await db.invexInventoryLevel.updateMany({ where: { productId: product.id }, data: { quantity: 0 } });
