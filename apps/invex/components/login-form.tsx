@@ -34,9 +34,8 @@ export function LoginForm() {
     <div className="space-y-5">
       <form onSubmit={submitLogin} className="space-y-4">
           <div>
-            <p className="text-xs font-medium text-ink-muted">ACCESO DE INVEX</p>
             <h2 className="mt-1 text-2xl font-semibold tracking-tight">Inicia sesión</h2>
-            <p className="mt-1.5 text-sm leading-6 text-ink-muted">Entra con tu cuenta de empresa o tu cuenta administradora de KR System.</p>
+            <p className="mt-1.5 text-sm leading-6 text-ink-muted">Cuenta de empresa o administrador de KR System.</p>
           </div>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium">Correo electrónico</span>

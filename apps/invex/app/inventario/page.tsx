@@ -65,11 +65,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell session={session} active="/inventario">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-medium text-ink-muted">{session.branchName}</p><h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Almacén</h1><p className="mt-1.5 max-w-xl text-sm text-ink-muted">Existencias actuales por producto, almacén y ubicación.</p></div>
+        <div><h1 className="invex-page-title">Almacén</h1></div>
         <Link href="/salidas" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep"><Truck className="size-4" />Preparar salida</Link>
       </section>
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-3">
+      <section className="invex-stagger mt-6 grid gap-3 sm:grid-cols-3">
         <Metric label="Productos en almacén" value={number(data.products.length)} tone="brand" />
         <Metric label="Por debajo del mínimo" value={number(lowCount)} tone="amber" />
         <Metric label="Ubicaciones activas" value={number(data.locationCount)} tone="green" />

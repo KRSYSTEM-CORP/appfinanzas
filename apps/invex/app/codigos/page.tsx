@@ -151,7 +151,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
   return (
     <AppShell session={session} active="/codigos">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-medium text-ink-muted">Identificación de productos</p><h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Códigos de barras</h1><p className="mt-1.5 max-w-xl text-sm text-ink-muted">Busca códigos registrados, revisa lecturas y prepara etiquetas para productos sin código.</p></div>
+        <div><h1 className="invex-page-title">Códigos de barras</h1></div>
         <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5 text-green" />{canManage ? "Generación habilitada para gerencia" : "Perfil de consulta"}</div>
       </section>
 
@@ -163,7 +163,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         {data.activeProducts.length === 0 ? <p className="px-5 py-6 text-center text-xs text-ink-muted">No hay productos que coincidan. Prueba con otro nombre o SKU.</p> : <div className="divide-y divide-line">{data.activeProducts.slice(0, 50).map((product) => <article key={product.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{product.name}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{product.sku ? `SKU ${product.sku} · ` : ""}{product.unit}</p></div>{canManage ? <Link href={barcodeHref(product.id, requestedCode, returnTo)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white hover:bg-brand-deep"><Barcode className="size-3.5" />Asignar</Link> : <span className="text-[10px] text-ink-muted">Solo consulta</span>}</article>)}</div>}
       </section>}
 
-      <section className="mt-5 grid gap-3 sm:grid-cols-3">
+      <section className="invex-stagger mt-5 grid gap-3 sm:grid-cols-3">
         <Metric label="Códigos en esta vista" value={number(data.barcodeRows.length)} icon={<Barcode className="size-4" />} />
         <Metric label="Productos sin código en esta vista" value={number(data.withoutBarcode.length)} icon={<PackageSearch className="size-4" />} />
         <Metric label="Lecturas recientes" value={number(data.historyRows.length)} icon={<Clock3 className="size-4" />} />

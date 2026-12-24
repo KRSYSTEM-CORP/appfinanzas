@@ -200,6 +200,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
       }
       return order.id;
     });
+    revalidatePath("/");
     revalidatePath("/ordenes");
     revalidatePath("/reportes");
     return { ok: true, id };
@@ -599,6 +600,7 @@ export async function confirmReceipt(receiptId: string): Promise<ActionResult> {
       });
       if (status.count !== 1) throw new Error("La recepción cambió durante la confirmación. Vuelve a intentarlo.");
     });
+    revalidatePath("/");
     revalidatePath("/inventario");
     revalidatePath("/recepciones");
     revalidatePath(`/recepciones/${receiptId}`);
@@ -833,6 +835,7 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
       });
       if (status.count !== 1) throw new Error("La salida cambió durante la confirmación. Vuelve a intentarlo.");
     });
+    revalidatePath("/");
     revalidatePath("/inventario");
     revalidatePath("/salidas");
     revalidatePath(`/salidas/${dispatchId}`);

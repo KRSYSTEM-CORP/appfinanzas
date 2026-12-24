@@ -49,9 +49,7 @@ export default async function TeamPage() {
     <AppShell session={session} active="/equipo">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-medium text-ink-muted">Acceso de tu empresa</p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Equipo y permisos</h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink-muted">Administra las cuentas de Invex y elige qué módulos puede usar cada rol.</p>
+          <h1 className="invex-page-title">Equipo y permisos</h1>
         </div>
         <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[11px] text-ink-muted">
           <span className="size-2 rounded-full bg-green" /> Datos propios de Invex

@@ -125,9 +125,7 @@ export default async function PurchaseReportsPage({ searchParams }: { searchPara
     <AppShell session={session} active="/reportes">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-medium text-ink-muted">Historial de compras</p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[34px]">Reportes de órdenes</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">Consulta las órdenes registradas y las cantidades compradas por periodo.</p>
+          <h1 className="invex-page-title">Reportes de órdenes</h1>
         </div>
         <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[11px] font-medium text-ink-muted">
           <BarChart3 className="size-4 text-brand" /> Solo historial de órdenes de compra
@@ -149,7 +147,7 @@ export default async function PurchaseReportsPage({ searchParams }: { searchPara
       </section>
 
       {!branchId ? <section className="mt-6 rounded-[22px] border border-line bg-surface px-5 py-12 text-center"><p className="text-sm font-semibold">Selecciona una sucursal</p><p className="mt-1 text-xs text-ink-muted">Tu perfil necesita una sucursal activa para consultar estas órdenes.</p></section> : errorMessage ? null : <>
-        <section className="mt-5 grid gap-3 sm:grid-cols-3">
+        <section className="invex-stagger mt-5 grid gap-3 sm:grid-cols-3">
           <Metric icon={<ClipboardList className="size-4" />} label="Órdenes encontradas" value={integer(orders.length)} />
           <Metric icon={<PackageCheck className="size-4" />} label="Unidades compradas" value={quantity(totalUnits)} />
           <Metric icon={<CalendarDays className="size-4" />} label={`${labelForGrouping(grouping)}s con compras`} value={integer(segments.length)} />
