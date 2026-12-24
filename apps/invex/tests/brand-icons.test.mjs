@@ -32,11 +32,21 @@ async function checkSafeArea(file, size, opaque) {
   assert.ok(Math.abs((minY + maxY + 1) / 2 - size / 2) <= size * 0.015, `${file} debe quedar centrado`);
 }
 
-test("los iconos de instalación son opacos, centrados y respetan el círculo seguro", async () => {
+test("los iconos de instalación muestran el logotipo completo y respetan el círculo seguro", async () => {
+  const svg = await readFile(new URL("public/brand/invex-pwa.svg", root), "utf8");
+  assert.equal((svg.match(/<path\b/g) ?? []).length, 5, "deben aparecer las cinco letras de INVEX");
+  assert.match(svg, /fill="#433ddd"/);
   for (const size of [192, 512]) {
-    await checkSafeArea(`public/brand/invex-install-${size}.png`, size, true);
+    const file = `public/brand/invex-pwa-${size}.png`;
+    await checkSafeArea(file, size, true);
+    const actual = await sharp(await readFile(new URL(file, root))).raw().toBuffer();
+    const expected = await sharp(Buffer.from(svg)).resize(size, size).raw().toBuffer();
+    assert.deepEqual(actual, expected, "el PNG debe conservar el logotipo vectorial completo");
   }
-  await checkSafeArea("app/apple-icon3.png", 180, true);
+  await checkSafeArea("app/apple-icon4.png", 180, true);
+  const apple = await sharp(await readFile(new URL("app/apple-icon4.png", root))).raw().toBuffer();
+  const expectedApple = await sharp(Buffer.from(svg)).resize(180, 180).raw().toBuffer();
+  assert.deepEqual(apple, expectedApple);
 });
 
 test("el manifiesto anuncia recursos nuevos para any y maskable", async () => {
@@ -45,7 +55,7 @@ test("el manifiesto anuncia recursos nuevos para any y maskable", async () => {
   for (const size of [192, 512]) {
     for (const purpose of ["any", "maskable"]) {
       assert.ok(icons.some((icon) =>
-        icon.src === `/brand/invex-install-${size}.png` &&
+        icon.src === `/brand/invex-pwa-${size}.png` &&
         icon.sizes === `${size}x${size}` && icon.purpose === purpose));
     }
   }
