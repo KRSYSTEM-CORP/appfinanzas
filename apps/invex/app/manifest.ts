@@ -13,10 +13,10 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#f5f7fb",
     theme_color: "#433ddd",
     icons: [
-      { src: "/brand/invex-icon-192.png?v=2", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/brand/invex-icon-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/invex-maskable-192.png?v=2", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/brand/invex-maskable-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/invex-install-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/invex-install-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/invex-install-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/brand/invex-install-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

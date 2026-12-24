@@ -12,6 +12,7 @@ const app = path.join(root, "app");
 await mkdir(brand, { recursive: true });
 const icon = await readFile(path.join(brand, "invex-icon.svg"));
 const maskable = await readFile(path.join(brand, "invex-maskable.svg"));
+const install = await readFile(path.join(brand, "invex-install.svg"));
 const share = await readFile(path.join(brand, "invex-share.svg"));
 
 async function png(svg, size) {
@@ -23,11 +24,16 @@ for (const size of [192, 512]) {
 for (const size of [192, 512]) {
   await writeFile(path.join(brand, `invex-maskable-${size}.png`), await png(maskable, size));
 }
-await writeFile(path.join(app, "apple-icon2.png"), await png(maskable, 180));
+// New filenames avoid stale PWA and OS icon caches. All installation
+// variants use the same full-bleed, centered mark.
+for (const size of [192, 512]) {
+  await writeFile(path.join(brand, `invex-install-${size}.png`), await png(install, size));
+}
+await writeFile(path.join(app, "apple-icon3.png"), await png(install, 180));
 await writeFile(path.join(brand, "invex-share.png"), await sharp(share).png().toBuffer());
 
 // Multi-resolution ICO with PNG-encoded images, supported by modern browsers.
-const frames = await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await png(icon, size) })));
+const frames = await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await png(install, size) })));
 const header = Buffer.alloc(6 + frames.length * 16);
 header.writeUInt16LE(1, 2);
 header.writeUInt16LE(frames.length, 4);

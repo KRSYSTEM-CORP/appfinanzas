@@ -32,12 +32,23 @@ async function checkSafeArea(file, size, opaque) {
   assert.ok(Math.abs((minY + maxY + 1) / 2 - size / 2) <= size * 0.015, `${file} debe quedar centrado`);
 }
 
-test("los iconos de instalación conservan el logotipo en el círculo seguro", async () => {
+test("los iconos de instalación son opacos, centrados y respetan el círculo seguro", async () => {
   for (const size of [192, 512]) {
-    await checkSafeArea(`public/brand/invex-icon-${size}.png`, size, false);
-    await checkSafeArea(`public/brand/invex-maskable-${size}.png`, size, true);
+    await checkSafeArea(`public/brand/invex-install-${size}.png`, size, true);
   }
-  await checkSafeArea("app/apple-icon2.png", 180, true);
+  await checkSafeArea("app/apple-icon3.png", 180, true);
+});
+
+test("el manifiesto anuncia recursos nuevos para any y maskable", async () => {
+  const { default: manifest } = await import("../app/manifest.ts");
+  const icons = manifest().icons;
+  for (const size of [192, 512]) {
+    for (const purpose of ["any", "maskable"]) {
+      assert.ok(icons.some((icon) =>
+        icon.src === `/brand/invex-install-${size}.png` &&
+        icon.sizes === `${size}x${size}` && icon.purpose === purpose));
+    }
+  }
 });
 
 test("el favicon incluye tres tamaños PNG válidos", async () => {

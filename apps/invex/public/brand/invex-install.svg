@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Invex</title>
+  <!-- The V is taken from the Invex wordmark. The background fills the
+       canvas and the mark stays inside the maskable icon safe circle. -->
+  <rect width="512" height="512" fill="#433ddd"/>
+  <path transform="translate(108.85 148) scale(2.7)" fill="#fff" d="M0 0h24l31 55 30-55h24l-45 80H45z"/>
+</svg>
