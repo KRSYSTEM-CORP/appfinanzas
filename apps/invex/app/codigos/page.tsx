@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { BarcodeGenerator } from "@/components/barcode-generator";
 import { ProductCreateDialog } from "@/components/product-create-dialog";
 import { requireInvexBarcodeAccess } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
   }
 
   const branchId = session.branchId;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const activeProducts = await tx.product.findMany({
       where: {
         companyId: session.companyId,

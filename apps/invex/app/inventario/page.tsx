@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Boxes, Search, Truck, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { requireInvexWarehouse } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const lowOnly = filtro === "bajo";
   const query = q.trim().slice(0, 100);
   const branchId = session.branchId;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     if (!branchId) return { products: [], warehouses: [], locationCount: 0 };
     const products = await tx.product.findMany({
       where: {

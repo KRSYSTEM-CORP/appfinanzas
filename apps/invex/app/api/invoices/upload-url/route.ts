@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { isTrustedInvexOrigin, readBoundedJson, RequestBodyError } from "@/lib/request-security";
 import {
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Demasiadas solicitudes. Intenta de nuevo más tarde." }, { status: 429, headers: { ...noStore, "Retry-After": "900" } });
     }
     const contentType = validateInvoiceFile(input.contentType, input.sizeBytes);
-    const purchaseOrder = await withTenant(session.companyId, (tx) =>
+    const purchaseOrder = await withActiveTenant(session, (tx) =>
       tx.invexPurchaseOrder.findFirst({
         where: {
           id: input.purchaseOrderId as string,

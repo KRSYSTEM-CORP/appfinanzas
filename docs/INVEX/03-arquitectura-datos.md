@@ -19,12 +19,16 @@ Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Compart
 3. El administrador de plataforma revisa la solicitud. La decisión y el registro de auditoría se guardan en una transacción.
 4. Los usuarios aprobados trabajan en su empresa y sucursal. Las órdenes forman el historial de compras. Las entradas y salidas confirmadas modifican las existencias.
 5. Los adjuntos se transfieren a R2 mediante enlaces de duración limitada y verificaciones de permisos.
+6. Cada salida recibe un número consecutivo por empresa al crear el borrador. La confirmación guarda el nombre de quien retira, su firma, el operador, la fecha y las líneas del producto. Los movimientos de existencias se guardan en la misma transacción.
+7. La administración de plataforma puede suspender o dar de baja una empresa. La baja bloquea el acceso y conserva sus documentos y auditorías.
 
 ## Aislamiento y seguridad
 
 - Las operaciones de empresa establecen el contexto de empresa y PostgreSQL aplica políticas de aislamiento por fila.
 - La autenticación, el registro, las operaciones y la aprobación usan roles de base de datos distintos.
 - Las cuentas de plataforma y empresa tienen sesiones independientes. El acceso a módulos se valida en el servidor.
+- Las operaciones autenticadas y las decisiones de suspensión o baja se coordinan mediante bloqueos de empresa en PostgreSQL. La sesión se comprueba de nuevo dentro de la operación.
+- Los registros de salidas confirmadas, sus líneas y sus movimientos quedan protegidos contra cambios y eliminaciones mediante controles de base de datos.
 - Las contraseñas y los códigos de verificación no deben guardarse en texto plano. Las credenciales de servicios se mantienen fuera del código y del navegador.
 - Las facturas permanecen en un espacio privado de R2. Las imágenes se comprimen antes de cargarse. Los PDF se conservan sin esa compresión.
 

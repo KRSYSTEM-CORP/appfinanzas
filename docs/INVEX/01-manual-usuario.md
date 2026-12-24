@@ -42,7 +42,7 @@ Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdene
 ## Salidas y firma
 
 1. Pulsa **Escanear** y selecciona el almacén y **Nueva salida**.
-2. Confirma la selección. El lector se abre automáticamente. Escanea cada producto con la cámara o el lector físico.
+2. Confirma la selección. El lector se abre automáticamente. Usa **Terminar escaneo** para cerrar la cámara cuando hayas agregado los productos. Escanea cada producto con la cámara o el lector físico.
 3. Indica la cantidad de cada presentación y la ubicación. Agrega los productos necesarios y revisa el detalle.
 4. Pulsa **Confirmar salida**. Escribe el nombre de quien retira la mercancía y solicita su firma en la pantalla. Si hace falta, limpia el espacio y vuelve a firmar.
 5. Confirma la salida firmada. Las existencias se descuentan al guardar la confirmación.

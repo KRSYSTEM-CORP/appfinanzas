@@ -3,7 +3,7 @@ import { ArrowLeft, ClipboardList } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { CreateManualReceiptForm } from "@/components/create-manual-receipt-form";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
@@ -16,7 +16,7 @@ export default async function ManualReceiptsPage({ searchParams }: { searchParam
   const query = await searchParams;
   const code = first(query.codigo).trim();
   const productId = first(query.producto);
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const [warehouses, receipts, selected] = await Promise.all([
       tx.invexWarehouse.findMany({ where: { companyId: session.companyId, branchId, isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
       tx.invexManualReceipt.findMany({ where: { companyId: session.companyId, branchId }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, reference: true, kind: true, reason: true, status: true, createdAt: true, confirmedAt: true } }),

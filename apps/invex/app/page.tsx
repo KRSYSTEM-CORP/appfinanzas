@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { getInvexPlatformAdmin } from "@/lib/admin-auth";
 import { requireInvexSession } from "@/lib/guards";
 import { dashboardPeriods, dashboardWindow, dayKey } from "@/lib/dashboard-period";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const number = (n: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(n);
@@ -24,7 +24,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const window = dashboardWindow(params);
   const branchId = session.branchId;
-  const data = !branchId ? null : await withTenant(session.companyId, async (tx) => {
+  const data = !branchId ? null : await withActiveTenant(session, async (tx) => {
     const scope = { companyId: session.companyId, branchId };
     const [products, stock, low, locations, levels, warehouses, units, receipts, dispatches, orders] = await Promise.all([
       session.canManageWarehouse ? tx.product.count({ where: { ...scope, isActive: true, trackStock: true } }) : Promise.resolve(0),

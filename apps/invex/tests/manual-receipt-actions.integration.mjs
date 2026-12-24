@@ -28,9 +28,8 @@ const session = () => {
 };
 let failMovementSourceId = null;
 let movementCalls = 0;
-const tenant = (companyId, fn) => db.$transaction(async (tx) => {
+const runtime = { $transaction: (fn, options) => db.$transaction(async (tx) => {
   await tx.$executeRaw`SET LOCAL ROLE invex_runtime`;
-  await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
   if (!failMovementSourceId) return fn(tx);
   // Inject a failure after the first movement has been written, so the test
   // can verify PostgreSQL rolls back the entire stock transaction.
@@ -53,7 +52,7 @@ const tenant = (companyId, fn) => db.$transaction(async (tx) => {
     },
   });
   return fn(faultClient);
-}, { timeout: 20_000, maxWait: 10_000 });
+}, options) };
 
 function compile(path) {
   const source = readFileSync(path, "utf8");
@@ -77,7 +76,9 @@ try {
       requireInvexAdmin: async () => session(), requireInvexWarehouse: async () => session(),
       requireInvexCodeAdmin: async () => session(), requireInvexBarcodeAccess: async () => session(),
     };
-    if (request === "@/lib/tenant") return { withTenant: tenant };
+    if (request === "server-only") return {};
+    if (request === "@/lib/db") return { getPrisma: () => runtime, getSignupPrisma: () => runtime };
+    if (request === "@/lib/tenant") return compile(join(base, "lib/tenant.ts"));
     if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
@@ -96,13 +97,13 @@ test("real manual receipt actions serialize retries and initial stock, enforce t
   const companies = [];
   try {
     async function fixture(name) {
-      const company = await db.company.create({ data: { name: name + id() } });
+      const company = await db.company.create({ data: { name: name + id(), approvalStatus: "APPROVED" } });
       companies.push(company.id);
       const branch = await db.branch.create({ data: { companyId: company.id, name: "Principal" } });
       const user = await db.user.create({ data: { companyId: company.id, branchId: branch.id, email: id() + "@example.test" } });
       const warehouse = await db.invexWarehouse.create({ data: { companyId: company.id, branchId: branch.id, name: "Principal", code: "MAIN", isDefault: true } });
       await db.invexLocation.create({ data: { companyId: company.id, branchId: branch.id, warehouseId: warehouse.id, code: "GENERAL", isDefault: true } });
-      const ctx = { companyId: company.id, branchId: branch.id, userId: user.id };
+      const ctx = { companyId: company.id, branchId: branch.id, userId: user.id, tokenVersion: 0 };
       async function product(name, factor = 1) {
         const p = await db.product.create({ data: { companyId: company.id, branchId: branch.id, name } });
         const barcode = id();

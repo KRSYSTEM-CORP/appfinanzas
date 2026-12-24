@@ -5,7 +5,7 @@ import { MobileDispatchPicker } from "@/components/mobile-dispatch-picker";
 import { CreateDispatchButton } from "@/components/create-dispatch-button";
 import { dispatchNumberLabel } from "@/lib/dispatch-signature";
 import { requireInvexWarehouse } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Caracas" }).format(value);
@@ -17,7 +17,7 @@ export default async function DispatchesPage({ searchParams }: { searchParams: P
   if (!session.branchId) return <AppShell session={session} active="/salidas"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
   const branchId = session.branchId;
   const page = /^\d{1,6}$/.test(params.pagina ?? "") ? Math.max(1, Number(params.pagina)) : 1;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const scope = { companyId: session.companyId, branchId };
     const [allWarehouses, drafts, history, confirmedCount, draftCount] = await Promise.all([
       tx.invexWarehouse.findMany({ where: scope, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true, isActive: true } }),

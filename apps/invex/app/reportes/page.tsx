@@ -2,7 +2,7 @@ import { BarChart3, CalendarDays, ClipboardList, PackageCheck, TriangleAlert } f
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +85,7 @@ export default async function PurchaseReportsPage({ searchParams }: { searchPara
   const invertedRange = Boolean(from && to && from > to);
   const branchId = session.branchId;
 
-  const orders = !branchId || invalidDate || invertedRange ? [] : await withTenant(session.companyId, async (tx) => {
+  const orders = !branchId || invalidDate || invertedRange ? [] : await withActiveTenant(session, async (tx) => {
     const rows = await tx.invexPurchaseOrder.findMany({
       where: {
         companyId: session.companyId,

@@ -12,7 +12,7 @@ import { lockWarehouseOperation, operationId } from "@/lib/warehouse-idempotency
 import { matchesProductIntent } from "@/lib/product-intent";
 import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatformAdminCookie } from "@/lib/admin-auth";
 import { withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant, withExclusiveTenant, withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
 import { parseCompanyContact } from "@/lib/company-contact";
@@ -89,7 +89,7 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
   const symbology = productBarcodeSymbology(barcode);
 
   try {
-    const product = await withTenant(session.companyId, async (tx) => {
+    const product = await withActiveTenant(session, async (tx) => {
       const actor = await tx.user.findFirst({
         where: { id: session.userId, companyId: session.companyId, status: "ACTIVE" },
         select: { id: true },
@@ -316,7 +316,7 @@ export async function createInvexTeamUser(formData: FormData): Promise<ActionRes
 
   try {
     const passwordHash = await hashPassword(password);
-    const created = await withTenant(session.companyId, async (tx) => {
+    const created = await withActiveTenant(session, async (tx) => {
       const [role, branch] = await Promise.all([
         tx.companyRole.findFirst({ where: { id: roleId, companyId: session.companyId }, select: { id: true } }),
         tx.branch.findFirst({ where: { id: branchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
@@ -354,8 +354,8 @@ export async function updateInvexTeamUserStatus(userId: string, status: "ACTIVE"
   if (!id || !["ACTIVE", "SUSPENDED"].includes(status)) return { success: false, error: "La cuenta o el estado no son válidos." };
   if (id === session.userId) return { success: false, error: "No puedes suspender tu propia cuenta." };
 
-  const result = await withTenant(session.companyId, async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
+  const result = await withExclusiveTenant(session, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
     const target = await tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } });
     if (!target || target.status === "PENDING") return "missing" as const;
     if (status === "SUSPENDED" && target.status === "ACTIVE" && target.role === "GERENTE") {
@@ -379,7 +379,7 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
   if (!id || !cleanRoleId || !cleanBranchId) return { success: false, error: "Selecciona un rol y una sucursal válidos." };
   if (id === session.userId) return { success: false, error: "No puedes cambiar la asignación de tu propia cuenta administradora." };
 
-  const result = await withTenant(session.companyId, async (tx) => {
+  const result = await withExclusiveTenant(session, async (tx) => {
     const [target, role, branch] = await Promise.all([
       tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true } }),
       tx.companyRole.findFirst({ where: { id: cleanRoleId, companyId: session.companyId }, select: { id: true } }),
@@ -406,7 +406,7 @@ export async function createInvexCompanyRole(formData: FormData): Promise<Action
   if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
   if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
   try {
-    await withTenant(session.companyId, (tx) => tx.companyRole.create({
+    await withActiveTenant(session, (tx) => tx.companyRole.create({
       data: { companyId: session.companyId, name, permissions },
       select: { id: true },
     }));
@@ -426,10 +426,13 @@ export async function updateInvexCompanyRole(roleId: string, formData: FormData)
   if (name.length < 2 || name.length > 60) return { success: false, error: "El nombre del rol debe tener entre 2 y 60 caracteres." };
   if (!permissions) return { success: false, error: "El rol incluye un permiso que no existe." };
   try {
-    const updated = await withTenant(session.companyId, (tx) => tx.companyRole.updateMany({
-      where: { id, companyId: session.companyId },
-      data: { name, permissions },
-    }));
+    const updated = await withExclusiveTenant(session, async (tx) => {
+      const result = await tx.companyRole.updateMany({ where: { id, companyId: session.companyId }, data: { name, permissions } });
+      if (result.count === 1) {
+        await tx.user.updateMany({ where: { companyId: session.companyId, roleId: id }, data: { tokenVersion: { increment: 1 } } });
+      }
+      return result;
+    });
     if (updated.count !== 1) return { success: false, error: "No encontramos ese rol en tu empresa." };
     return { success: true };
   } catch (error) {
@@ -443,7 +446,7 @@ export async function deleteInvexCompanyRole(roleId: string): Promise<ActionResu
   const id = roleId.trim();
   if (!id) return { success: false, error: "El rol no es válido." };
   try {
-    const result = await withTenant(session.companyId, async (tx) => {
+    const result = await withExclusiveTenant(session, async (tx) => {
       const role = await tx.companyRole.findFirst({ where: { id, companyId: session.companyId }, select: { id: true } });
       if (!role) return "missing" as const;
       const members = await tx.user.count({ where: { companyId: session.companyId, roleId: role.id } });

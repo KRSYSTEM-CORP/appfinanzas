@@ -7,7 +7,7 @@ import { dispatchNumberLabel, validateDispatchSignature } from "@/lib/dispatch-s
 import { DispatchScanPanel } from "@/components/dispatch-scan-panel";
 import { RemoveDraftLineButton } from "@/components/remove-draft-line-button";
 import { requireInvexWarehouse } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
@@ -17,7 +17,7 @@ export default async function DispatchDetailPage({ params, searchParams }: { par
   const session = await requireInvexWarehouse();
   const { id } = await params;
   const { escanear, intento } = await searchParams;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const dispatch = await tx.invexDispatch.findFirst({
       where: { id, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
       select: { id: true, branchId: true, warehouseId: true, sequenceNumber: true, reason: true, status: true, createdAt: true, confirmedAt: true, createdById: true, confirmedById: true, recipientName: true, confirmedByName: true, signatureData: true },

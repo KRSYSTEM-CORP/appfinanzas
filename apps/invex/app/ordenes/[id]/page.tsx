@@ -6,7 +6,7 @@ import { CreateReceiptButton } from "@/components/create-receipt-button";
 import { InvoiceAttachmentLink } from "@/components/invoice-attachment-link";
 import { InvoiceUpload } from "@/components/invoice-upload";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 import { attachInvoiceToPurchaseOrder } from "@/lib/warehouse-actions";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "lon
 export default async function PurchaseOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireInvexAdmin();
   const { id } = await params;
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const order = await tx.invexPurchaseOrder.findFirst({
       where: { id, companyId: session.companyId, ...(session.branchId ? { branchId: session.branchId } : {}) },
       select: { id: true, branchId: true, orderNumber: true, supplierName: true, orderDate: true, invoiceReference: true, notes: true, createdAt: true, createdById: true, cancelledAt: true },

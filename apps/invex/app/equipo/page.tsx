@@ -1,13 +1,13 @@
 import { AppShell } from "@/components/app-shell";
 import { TeamManagement, type TeamUserRow, type TeamRoleRow } from "@/components/team-management";
 import { requireInvexTeamAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
 export default async function TeamPage() {
   const session = await requireInvexTeamAdmin();
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const [users, roles, branches] = await Promise.all([
       tx.user.findMany({
         where: { companyId: session.companyId },

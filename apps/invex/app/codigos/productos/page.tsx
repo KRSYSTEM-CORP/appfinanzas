@@ -5,7 +5,7 @@ import { ProductCreateDialog } from "@/components/product-create-dialog";
 import { ProductCatalogRow } from "@/components/product-catalog-row";
 import { requireInvexCodeAdmin } from "@/lib/guards";
 import { productCatalogVersion } from "@/lib/product-catalog-store";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -22,7 +22,7 @@ export default async function ProductCatalogPage({ searchParams }: { searchParam
   const branchId = session.branchId;
   if (!branchId) return <AppShell session={session} active="/codigos"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
 
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const where = {
       companyId: session.companyId, branchId, isActive: !archived, trackStock: true,
       ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { sku: { contains: q, mode: "insensitive" as const } }] } : {}),

@@ -22,8 +22,12 @@ const ts = require("typescript");
 const base = dirname(dirname(fileURLToPath(import.meta.url)));
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 12 }) });
 const sessions = new AsyncLocalStorage();
-const tenant = (companyId, fn) => db.$transaction(async (tx) => {
+const runtime = { $transaction: (fn, options) => db.$transaction(async (tx) => {
   await tx.$executeRaw`SET LOCAL ROLE invex_runtime`;
+  return fn(tx);
+}, options) };
+// Direct tenant-scoped queries below verify database isolation independently.
+const tenant = (companyId, fn) => runtime.$transaction(async (tx) => {
   await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
   return fn(tx);
 }, { timeout: 20_000, maxWait: 10_000 });
@@ -47,7 +51,9 @@ try {
       requireInvexAdmin: async () => sessions.getStore(), requireInvexWarehouse: async () => sessions.getStore(),
       requireInvexCodeAdmin: async () => sessions.getStore(), requireInvexBarcodeAccess: async () => sessions.getStore(),
     };
-    if (request === "@/lib/tenant") return { withTenant: tenant };
+    if (request === "server-only") return {};
+    if (request === "@/lib/db") return { getPrisma: () => runtime, getSignupPrisma: () => runtime };
+    if (request === "@/lib/tenant") return compile(join(base, "lib/tenant.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
     if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
@@ -115,7 +121,7 @@ test("migration numbers legacy records without inventing recipients or signature
 
 test("signed dispatch actions serialize confirmation, preserve snapshots and reject tampering", async () => {
   async function fixture(name) {
-    const company = await db.company.create({ data: { name: name + randomUUID() } });
+    const company = await db.company.create({ data: { name: name + randomUUID(), approvalStatus: "APPROVED" } });
     const branch = await db.branch.create({ data: { companyId: company.id, name: "Principal" } });
     const user = await db.user.create({ data: { companyId: company.id, branchId: branch.id, email: randomUUID() + "@example.test", firstName: "Operador", lastName: "Original" } });
     const scope = { companyId: company.id, branchId: branch.id };
@@ -125,7 +131,7 @@ test("signed dispatch actions serialize confirmation, preserve snapshots and rej
     const barcode = randomUUID();
     await db.invexProductBarcode.create({ data: { ...scope, productId: product.id, barcode } });
     await db.invexInventoryLevel.create({ data: { ...scope, productId: product.id, warehouseId: warehouse.id, locationId: location.id, quantity: 12 } });
-    return { ctx: { ...scope, userId: user.id }, warehouse, product, barcode };
+    return { ctx: { ...scope, userId: user.id, tokenVersion: 0 }, warehouse, product, barcode };
   }
   const a = await fixture("A"), b = await fixture("B");
   const create = (ctx, warehouseId, operationId = randomUUID()) => as(ctx, () => actions.createDispatch({ operationId, warehouseId }));
@@ -164,7 +170,7 @@ test("signed dispatch actions serialize confirmation, preserve snapshots and rej
     () => db.invexDispatch.delete({ where: { id: dispatchId } }),
     () => db.invexDispatchItem.update({ where: { id: item.id }, data: { quantity: 8 } }),
     () => db.invexDispatchItem.delete({ where: { id: item.id } }),
-    () => db.invexDispatchItem.create({ data: { ...a.ctx, userId: undefined, dispatchId, productId: a.product.id,
+    () => db.invexDispatchItem.create({ data: { companyId: a.ctx.companyId, branchId: a.ctx.branchId, dispatchId, productId: a.product.id,
       warehouseId: a.warehouse.id, locationId: item.locationId, barcodeId: item.barcodeId, scannedCode: a.barcode, quantity: 1 } }),
     () => db.stockMovement.update({ where: { id: movement.id }, data: { actorName: "Alterado" } }),
     () => db.stockMovement.delete({ where: { id: movement.id } }),

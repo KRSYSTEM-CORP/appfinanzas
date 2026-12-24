@@ -5,7 +5,7 @@ import { ConfirmMovement } from "@/components/confirm-movement";
 import { ReceiptScanPanel } from "@/components/receipt-scan-panel";
 import { RemoveDraftLineButton } from "@/components/remove-draft-line-button";
 import { requireInvexAdmin } from "@/lib/guards";
-import { withTenant } from "@/lib/tenant";
+import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
@@ -23,7 +23,7 @@ export default async function ManualReceiptDetail({ params, searchParams }: {
   const { id } = await params;
   const rawCode = (await searchParams).codigo;
   const code = typeof rawCode === "string" ? rawCode.trim() : "";
-  const data = await withTenant(session.companyId, async (tx) => {
+  const data = await withActiveTenant(session, async (tx) => {
     const receipt = await tx.invexManualReceipt.findFirst({ where: { id, companyId: session.companyId, branchId } });
     if (!receipt) return null;
     const [warehouse, items, creator, confirmer, choices, selected] = await Promise.all([
