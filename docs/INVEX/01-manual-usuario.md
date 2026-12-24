@@ -1,0 +1,61 @@
+# Manual de usuario de Invex
+
+## Primer acceso
+
+1. Abre [Invex](https://invex.krsystem-corp.com) y selecciona **Registrar empresa**.
+2. Completa los datos de la empresa y del responsable, el correo, teléfono y contraseña. Acepta las condiciones y completa la verificación solicitada.
+3. Revisa el correo e introduce el código de seis dígitos. El código vence a los 10 minutos y permite hasta cinco intentos. Si vence, solicita otro cuando la pantalla lo permita.
+4. La solicitud queda pendiente de aprobación por KR System. Una vez aprobada, vuelve a **Iniciar sesión** con el correo y la contraseña de Invex.
+
+Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recibir el código, revisa la carpeta de correo no deseado y contacta a KR System. Nunca compartas códigos ni contraseñas.
+
+## Instalar Invex
+
+- **Computadora:** abre Invex en Chrome o Edge y utiliza la opción de instalar aplicación de la barra de direcciones o del menú del navegador.
+- **Android:** abre Invex en Chrome, abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**, según el dispositivo.
+- **iPhone o iPad:** abre Invex en Safari, pulsa **Compartir** y luego **Añadir a pantalla de inicio**.
+
+La opción depende del navegador y del dispositivo. La instalación crea un acceso a Invex con su icono. Se necesita conexión para consultar o guardar movimientos.
+
+## Inicio y almacén
+
+- En **Inicio** consulta los indicadores disponibles para tu perfil y el período de actividad.
+- En **Almacén** consulta productos, cantidades y ubicaciones. Busca por nombre o código y usa el filtro de stock bajo cuando corresponda.
+- Los módulos visibles dependen del rol asignado por el administrador de la empresa. Si falta uno, solicita la revisión de permisos.
+
+## Órdenes de compra y entradas
+
+1. Con permiso de compras, entra en **Órdenes de compra** y elige **Nueva orden**.
+2. Indica proveedor, fecha, referencia de factura si existe y notas opcionales. Agrega los productos y sus cantidades. Registra el producto desde la opción disponible si aún no existe.
+3. Guarda la orden. La orden queda en el historial y por sí sola no aumenta las existencias. Adjunta la factura cuando corresponda desde el detalle de la orden.
+4. Abre la recepción asociada a la orden. Escanea cada código con la cámara o el lector físico y registra la cantidad de empaques o unidades indicada. Revisa la equivalencia, el lote y los demás datos que solicite la pantalla.
+5. Revisa las líneas y confirma la entrada. Las existencias cambian al confirmar la recepción.
+
+Una misma presentación puede representar varias unidades. Si una caja contiene 12 unidades, comprueba que el código tenga la equivalencia correcta antes de confirmar.
+
+## Salidas
+
+1. Con permiso de almacén, abre **Salidas** y prepara una nueva salida.
+2. Escanea el código de cada producto y escribe la cantidad. Repite para los demás productos.
+3. Revisa el detalle y confirma la salida. El almacén se actualiza con el movimiento confirmado.
+
+Si aparece **Producto sin código de barra**, selecciona el producto correspondiente y asigna un código cuando tengas permiso. Si necesitas generar e imprimir uno nuevo, pide ayuda a gerencia.
+
+## Escaneo y códigos
+
+- En teléfono, pulsa la opción de cámara y concede permiso al navegador. Invex necesita HTTPS para usarla.
+- Con una pistola USB o Bluetooth, enfoca el campo de lectura y escanea. El lector debe funcionar como teclado y enviar Enter.
+- En **Códigos**, busca por código o producto para consultar su asociación. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
+- Para imprimir, abre la etiqueta del producto y utiliza la opción de impresión. La etiqueta prevista es de 50 × 30 mm. Revisa el tamaño en la vista previa de impresión y prueba la lectura antes de pegarla.
+
+## Reportes
+
+En **Reportes**, con permiso de compras, consulta el historial de órdenes por período. Selecciona las opciones de fecha disponibles o define un rango para acotar la consulta. Las órdenes describen compras registradas y no gestionan pagos ni contabilidad.
+
+## Ayuda rápida
+
+- **No lee el código:** limpia la etiqueta, revisa la iluminación y comprueba que el lector esté enfocado. Puedes introducir el código en el campo si la pantalla lo permite.
+- **Cámara bloqueada:** habilita el permiso de cámara del sitio y vuelve a abrir el lector.
+- **No cambia el stock:** comprueba que hayas confirmado la entrada o salida.
+- **No puedes acceder:** verifica que la empresa haya sido aprobada y que tu usuario tenga un rol y sucursal asignados.
+- **Error al guardar:** revisa la conexión y el estado del documento antes de repetir. Si persiste, comunica al administrador la pantalla y la hora del error sin enviar contraseñas.
