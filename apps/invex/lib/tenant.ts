@@ -24,3 +24,24 @@ export function withTenant<T>(companyId: string, fn: (tx: Prisma.TransactionClie
 export function withSignupTenant<T>(companyId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return withTenantClient(getSignupPrisma(), companyId, fn);
 }
+
+// Serialize authenticated operations with platform suspension and removal.
+// Unapproved accounts still use withTenant for the separate sign-in flow.
+export function withActiveTenant<T>(
+  session: { companyId: string; userId: string; tokenVersion: number },
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return withTenant(session.companyId, async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(
+      hashtextextended('invex-company:' || ${session.companyId}::text, 0)
+    )::text`;
+    const [company, user] = await Promise.all([
+      tx.company.findUnique({ where: { id: session.companyId }, select: { approvalStatus: true } }),
+      tx.user.findFirst({ where: { id: session.userId, companyId: session.companyId, status: "ACTIVE" }, select: { tokenVersion: true } }),
+    ]);
+    if (company?.approvalStatus !== "APPROVED" || !user || user.tokenVersion !== session.tokenVersion) {
+      throw new Error("El acceso fue suspendido o la sesión ya no está disponible. Inicia sesión de nuevo.");
+    }
+    return fn(tx);
+  });
+}

@@ -8,7 +8,9 @@
 4. Para rechazar o suspender una solicitud disponible, selecciona la opción correspondiente y escribe un motivo de 5 a 500 caracteres.
 5. Si la solicitud ya fue revisada, actualiza la página. Si falla el guardado, comprueba el estado antes de repetir y comunica la hora al responsable técnico.
 
-En **Historial de empresas**, consulta las aprobaciones anteriores. Puedes buscar por nombre de empresa y abrir las aprobaciones más antiguas. Cada registro muestra la fecha y los datos de contacto facilitados en la solicitud. El historial está disponible únicamente para administradores de plataforma.
+En **Historial de empresas**, consulta las empresas registradas y sus datos de contacto. Abre una empresa para revisar la información disponible y sus decisiones anteriores. El historial está disponible únicamente para administradores de plataforma. Los datos que no se solicitaron en registros anteriores pueden aparecer sin completar.
+
+Desde la ficha de la empresa puedes suspender su acceso, reactivarlo cuando corresponda o eliminar el registro de la lista activa. Indica el motivo solicitado antes de confirmar. La eliminación conserva los registros históricos y evita que la empresa vuelva a acceder. Revisa cuidadosamente la empresa seleccionada antes de confirmar.
 
 La decisión se registra en la auditoría. El sistema intenta enviar un aviso por correo después de guardar la decisión. El acceso depende del estado guardado.
 
