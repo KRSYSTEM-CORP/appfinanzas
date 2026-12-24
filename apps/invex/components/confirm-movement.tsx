@@ -3,9 +3,9 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ClipboardCheck, LoaderCircle } from "lucide-react";
-import { confirmDispatch, confirmManualReceipt, confirmReceipt } from "@/lib/warehouse-actions";
+import { confirmManualReceipt, confirmReceipt } from "@/lib/warehouse-actions";
 
-export function ConfirmMovement({ kind, id }: { kind: "entrada" | "entrada sin orden" | "salida"; id: string }) {
+export function ConfirmMovement({ kind, id }: { kind: "entrada" | "entrada sin orden"; id: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const router = useRouter();
@@ -16,7 +16,7 @@ export function ConfirmMovement({ kind, id }: { kind: "entrada" | "entrada sin o
     setError("");
     startTransition(async () => {
       try {
-        const result = kind === "entrada" ? await confirmReceipt(id) : kind === "entrada sin orden" ? await confirmManualReceipt(id) : await confirmDispatch(id);
+        const result = kind === "entrada" ? await confirmReceipt(id) : await confirmManualReceipt(id);
         if (!result.ok) { setError(result.error); return; }
         setDone(true);
         dialog.current?.close();
@@ -36,7 +36,7 @@ export function ConfirmMovement({ kind, id }: { kind: "entrada" | "entrada sin o
       <div className="invex-dialog-inner">
         <span className="mb-3 grid size-10 place-items-center rounded-xl bg-brand/10 text-brand"><ClipboardCheck size={20} /></span>
         <h2 id={titleId} className="text-xl font-semibold tracking-tight">Confirmar {kind}</h2>
-        <p className="mt-2 text-sm text-ink-muted">{kind !== "salida" ? "Se actualizarán las existencias del almacén." : "Se descontarán las existencias del almacén."}</p>
+        <p className="mt-2 text-sm text-ink-muted">Se actualizarán las existencias del almacén.</p>
         {error && <p role="alert" className="mt-3 text-xs text-red">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" disabled={pending} onClick={() => dialog.current?.close()} className="h-10 rounded-xl border border-line px-4 text-xs font-semibold">Cancelar</button>

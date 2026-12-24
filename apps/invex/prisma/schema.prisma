@@ -464,10 +464,20 @@ model InvexDispatch {
   confirmedById String?
   createdAt     DateTime            @default(now())
   confirmedAt   DateTime?
+  sequenceNumber Int @default(dbgenerated())
+  recipientName String?
+  confirmedByName String?
+  signatureData Json?
 
+  @@unique([companyId, sequenceNumber])
   @@unique([companyId, branchId, id, warehouseId])
   @@unique([companyId, branchId, reference])
   @@index([companyId, branchId, status, createdAt])
+}
+
+model InvexDispatchCounter {
+  companyId  String @id
+  lastNumber Int
 }
 
 model InvexDispatchItem {
@@ -481,6 +491,8 @@ model InvexDispatchItem {
   barcodeId   String
   scannedCode String
   quantity    Decimal  @db.Decimal(14, 3)
+  productName String?
+  productUnit String?
   createdAt   DateTime @default(now())
 
   @@index([companyId, branchId, dispatchId])

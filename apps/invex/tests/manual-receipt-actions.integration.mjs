@@ -78,6 +78,7 @@ try {
       requireInvexCodeAdmin: async () => session(), requireInvexBarcodeAccess: async () => session(),
     };
     if (request === "@/lib/tenant") return { withTenant: tenant };
+    if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
     if (request === "@/lib/purchase-order-lock" || request === "@/lib/rate-limit") return {};

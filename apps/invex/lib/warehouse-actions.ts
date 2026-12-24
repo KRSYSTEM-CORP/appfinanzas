@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, requireInvexWarehouse } from "@/lib/guards";
 import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationError } from "@/lib/r2";
+import { validateDispatchSignature } from "@/lib/dispatch-signature";
 import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
 import { lockWarehouseOperation, operationId, operationReference } from "@/lib/warehouse-idempotency";
 import { withTenant } from "@/lib/tenant";
@@ -824,6 +825,8 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
           barcodeId: barcode.id,
           scannedCode: code,
           quantity,
+          productName: product.name,
+          productUnit: product.unit,
         },
       });
     });
@@ -834,9 +837,14 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
   }
 }
 
-export async function confirmDispatch(dispatchId: string): Promise<ActionResult> {
+export async function confirmDispatch(dispatchId: string, input: { recipientName: string; signature: unknown }): Promise<ActionResult> {
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
+  const recipientName = typeof input?.recipientName === "string" ? input.recipientName.trim() : "";
+  const signature = validateDispatchSignature(input?.signature);
+  if (recipientName.length < 2 || recipientName.length > 160 || !signature) {
+    return { ok: false, error: "Indica el nombre de quien retira y recoge su firma antes de confirmar." };
+  }
   try {
     await withTenant(session.companyId, async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
@@ -845,10 +853,13 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
         FOR UPDATE
       `;
       const dispatch = await tx.invexDispatch.findFirst({
-        where: { id: dispatchId, companyId: session.companyId, branchId, status: "DRAFT" },
-        select: { id: true, warehouseId: true },
+        where: { id: dispatchId, companyId: session.companyId, branchId },
+        select: { id: true, warehouseId: true, status: true, confirmedById: true, recipientName: true, signatureData: true },
       });
       if (!dispatch) throw new WarehouseError("La salida no existe o ya fue procesada.");
+      if (dispatch.status === "CONFIRMED" && dispatch.confirmedById === session.userId &&
+        dispatch.recipientName === recipientName && JSON.stringify(dispatch.signatureData) === JSON.stringify(signature)) return;
+      if (dispatch.status !== "DRAFT") throw new WarehouseError("La salida ya fue procesada.");
       const items = await tx.invexDispatchItem.findMany({
         where: { companyId: session.companyId, branchId, dispatchId },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -929,9 +940,17 @@ export async function confirmDispatch(dispatchId: string): Promise<ActionResult>
           },
         });
       }
+      // Freeze product labels with the signed record, even if the catalog changes later.
+      for (const product of products) {
+        await tx.invexDispatchItem.updateMany({
+          where: { companyId: session.companyId, branchId, dispatchId: dispatch.id, productId: product.id },
+          data: { productName: product.name, productUnit: product.unit },
+        });
+      }
       const status = await tx.invexDispatch.updateMany({
         where: { id: dispatch.id, companyId: session.companyId, branchId, status: "DRAFT" },
-        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedAt: new Date() },
+        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedByName: actor.name,
+          confirmedAt: new Date(), recipientName, signatureData: signature },
       });
       if (status.count !== 1) throw new WarehouseError("La salida cambió durante la confirmación. Vuelve a intentarlo.");
     });

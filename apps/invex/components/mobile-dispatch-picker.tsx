@@ -6,7 +6,7 @@ import { ScanLine } from "lucide-react";
 import { createDispatch } from "@/lib/warehouse-actions";
 
 type Warehouse = { id: string; name: string };
-type Draft = { id: string; warehouseId: string; reference: string };
+type Draft = { id: string; warehouseId: string; sequenceNumber: number };
 
 export function MobileDispatchPicker({ warehouses, drafts, preferredId }: {
   warehouses: Warehouse[]; drafts: Draft[]; preferredId?: string;
@@ -41,7 +41,7 @@ export function MobileDispatchPicker({ warehouses, drafts, preferredId }: {
 
   return <section className="mt-5 rounded-[22px] border border-brand/30 bg-surface p-4 sm:p-5">
     <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><ScanLine className="size-4" /></span>
-      <div><h2 className="text-sm font-semibold">Escanear una salida</h2><p className="mt-0.5 text-xs text-ink-muted">Selecciona el almacén y la salida que vas a preparar.</p></div>
+      <div><h2 className="text-sm font-semibold">Escanear una salida</h2><p className="mt-0.5 text-xs text-ink-muted">Crea una salida o retoma un borrador. Al continuar se abrirá el escáner.</p></div>
     </div>
     {!warehouses.length ? <p className="mt-3 text-xs text-red">No hay un almacén activo en esta sucursal.</p> : <>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -52,11 +52,11 @@ export function MobileDispatchPicker({ warehouses, drafts, preferredId }: {
         </label>
         <label className="text-xs font-semibold">Salida
           <select value={draftId} disabled={!warehouseId || pending} onChange={(event) => { setDraftId(event.target.value); operation.current = null; }} className="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm">
-            <option value="">Nueva salida</option>{available.map((draft) => <option key={draft.id} value={draft.id}>{draft.reference}</option>)}
+            <option value="">Nueva salida</option>{available.map((draft) => <option key={draft.id} value={draft.id}>Salida #{draft.sequenceNumber}</option>)}
           </select>
         </label>
       </div>
-      <button type="button" onClick={openCamera} disabled={!warehouseId || pending} className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white disabled:opacity-50"><ScanLine className="size-4" />{pending ? "Abriendo…" : "Abrir cámara de salida"}</button>
+      <button type="button" onClick={openCamera} disabled={!warehouseId || pending} className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white disabled:opacity-50"><ScanLine className="size-4" />{pending ? "Abriendo…" : draftId ? "Abrir escáner" : "Crear salida y escanear"}</button>
     </>}
     {error && <p role="alert" className="mt-3 text-xs text-red">{error}</p>}
   </section>;

@@ -92,8 +92,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
   }, []);
 
   function startMobileScan() {
-    const preferredId = pathname.match(/^\/salidas\/([a-zA-Z0-9_-]+)$/)?.[1];
-    router.push(`/salidas?escanear=1${preferredId ? `&borrador=${encodeURIComponent(preferredId)}` : ""}`);
+    router.push("/salidas?escanear=1");
   }
 
   function navLink(item: NavItem, mobile = false) {
