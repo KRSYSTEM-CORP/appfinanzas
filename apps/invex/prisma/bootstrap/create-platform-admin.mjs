@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import prismaClient from "@prisma/client";
+const { PrismaClient } = prismaClient;
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const databaseUrl = process.env.MIGRATION_DATABASE_URL;
