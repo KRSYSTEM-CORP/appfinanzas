@@ -221,3 +221,70 @@ html[data-theme="dark"] .invex-donut::before { background: #303054; }
 @media (prefers-reduced-motion: reduce) { .invex-bar-track i { animation: none; } }
 .invex-auth-art { display: none; }
 @media (min-width: 1024px) { .invex-auth-art { display: flex; } }
+
+/* Public entry */
+.invex-welcome { min-height: 100dvh; background: var(--canvas); color: var(--ink); }
+.invex-welcome-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 19px clamp(18px,4vw,60px); background: var(--surface); border-bottom: 1px solid var(--line); }
+.invex-welcome-header [role=img] { font-size: 29px; }
+.invex-welcome-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.invex-welcome-actions a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; font-weight: 700; font-size: 13px; text-decoration: none; min-height: 42px; padding: 0 16px; }
+.invex-welcome-login { color: var(--ink); }
+.invex-welcome-register { background: var(--brand); color: white; }
+.invex-welcome-body { max-width: 1510px; margin: auto; padding: clamp(18px,4vw,60px); }
+.invex-welcome-hero { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); overflow: hidden; min-height: 530px; border-radius: 28px; border: 1px solid var(--line); box-shadow: var(--invex-shadow); }
+.invex-welcome-copy { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 24px; padding: clamp(25px,4vw,64px); color: white; background: radial-gradient(ellipse at 90% 95%,#7068f8,transparent 45%),linear-gradient(145deg,#25235e,#433ddd 80%); }
+.invex-welcome-copy [role=img] span { color: white; }
+.invex-welcome-copy h1 { max-width: 520px; font-size: clamp(42px,5.6vw,86px); line-height: .99; letter-spacing: -.065em; font-weight: 800; }
+.invex-welcome-primary { color: #292394; background: white; }
+.invex-welcome-secondary { color: white; border: 1px solid rgb(255 255 255 / 40%); }
+.invex-welcome-preview { position: relative; display: grid; align-items: center; overflow: hidden; padding: clamp(22px,3vw,48px); background: radial-gradient(ellipse at 80% 20%,#d6d4ff,transparent 50%),#e8eafa; }
+.invex-preview-window { border: 1px solid #d6d9ef; border-radius: 19px; background: #f7f8ff; color: #20213b; box-shadow: 0 18px 45px #37316a30; overflow: hidden; animation: invex-card-in .3s var(--invex-ease) both; }
+.invex-preview-top { display: flex; justify-content: space-between; align-items: center; padding: 13px 17px; border-bottom: 1px solid #e1e3f2; background: white; }
+.invex-preview-top [role=img] span:first-child { color: #20213b; }
+.invex-preview-top [role=img] span:last-child { color: #433ddd; }
+.invex-preview-top > span:last-child { color: #626779; font-size: 10px; font-weight: 650; }
+.invex-preview-content { padding: clamp(13px,2vw,26px); }
+.invex-preview-title { font-size: 25px; font-weight: 760; letter-spacing: -.045em; margin-bottom: 12px; }
+.invex-preview-hero { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px; border-radius: 16px; background: #e4e4ff; color: #3430ab; }
+.invex-preview-hero small, .invex-preview-hero strong { display: block; }
+.invex-preview-hero small { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; color: #545389; }
+.invex-preview-hero strong { font-size: clamp(30px,3.5vw,54px); line-height: 1.2; letter-spacing: -.06em; }
+.invex-preview-hero em { font-size: 12px; font-style: normal; letter-spacing: 0; }
+.invex-preview-donut { display: grid; place-items: center; width: 68px; aspect-ratio: 1; border-radius: 50%; background: #e4e4ff; border: 9px solid #554cf1; border-right-color: #0f9d9a; animation: invex-pop .5s var(--invex-ease) both; }
+.invex-preview-tiles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 10px 0; }
+.invex-preview-tiles > div, .invex-preview-row { display: flex; align-items: center; gap: 7px; background: white; border: 1px solid #e1e3f2; border-radius: 12px; padding: 12px; font-size: 12px; font-weight: 700; }
+.invex-preview-tiles > div { flex-direction: column; align-items: flex-start; animation: invex-card-in .25s var(--invex-ease) both; }
+.invex-preview-tiles > div:nth-child(1) svg { color: #087e80; }
+.invex-preview-tiles > div:nth-child(2) { animation-delay: 40ms; }
+.invex-preview-tiles > div:nth-child(2) svg { color: #bb3770; }
+.invex-preview-tiles > div:nth-child(3) { animation-delay: 80ms; }
+.invex-preview-tiles > div:nth-child(3) svg { color: #433ddd; }
+.invex-preview-row svg:last-child { margin-left: auto; color: #19733d; }
+.invex-preview-scan { position: absolute; right: 8%; bottom: 8%; display: grid; place-items: center; width: 43px; height: 43px; color: white; background: #433ddd; border-radius: 14px; box-shadow: 0 5px 16px #433ddd55; }
+.invex-welcome-features { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.invex-welcome-features > div { display: flex; align-items: center; gap: 10px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; }
+.invex-welcome-features svg { color: var(--brand); }
+@media (max-width: 1023px) {
+  .invex-auth-art { display: flex; min-height: 130px; padding: 20px 24px; gap: 13px; }
+  .invex-auth-art h2 { font-size: 27px; }
+  .invex-auth-visual, .invex-auth-signature { display: none; }
+  .invex-welcome-hero { grid-template-columns: 1fr; min-height: 0; }
+  .invex-welcome-copy { gap: 18px; }
+  .invex-welcome-preview { padding: 22px; }
+}
+@media (max-width: 600px) {
+  .invex-welcome-header { padding: 12px 16px; }
+  .invex-welcome-header .invex-welcome-register { display: none; }
+  .invex-welcome-body { padding: 12px; }
+  .invex-welcome-hero { border-radius: 20px; }
+  .invex-welcome-copy { padding: 22px; gap: 15px; }
+  .invex-welcome-copy h1 { font-size: clamp(38px,11vw,56px); }
+  .invex-welcome-actions a { padding: 0 12px; min-height: 39px; font-size: 12px; }
+  .invex-welcome-preview { padding: 14px; }
+  .invex-preview-scan { right: 5%; bottom: 5%; width: 35px; height: 35px; }
+  .invex-welcome-features { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 8px; }
+  .invex-welcome-features > div { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .invex-preview-window, .invex-preview-donut, .invex-preview-tiles > div { animation: none; }
+}

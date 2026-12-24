@@ -9,6 +9,7 @@ import { clearSessionCookie, hashPassword, setSessionCookie, verifyPassword } fr
 import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatformAdminCookie } from "@/lib/admin-auth";
 import { withAuthLoginKey, withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
 import { withTenant } from "@/lib/tenant";
+import { createSignupOwner } from "@/lib/signup-owner";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
 import { requireInvexAdmin, requireInvexTeamAdmin } from "@/lib/guards";
@@ -552,20 +553,15 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
         select: { id: true },
       });
       await tx.$executeRaw`SELECT set_config('app.registration_email', ${request.email}, true)`;
-      await tx.user.create({
-        data: {
-          email: request.email,
-          passwordHash: request.passwordHash,
-          companyId,
-          branchId: branch.id,
-          status: "PENDING",
-          role: "GERENTE",
-          roleId: companyRole.id,
-          firstName: request.ownerFirstName,
-          lastName: request.ownerLastName,
-          phone: request.phone,
-        },
-        select: { id: true },
+      await createSignupOwner(tx, {
+        email: request.email,
+        passwordHash: request.passwordHash,
+        companyId,
+        branchId: branch.id,
+        roleId: companyRole.id,
+        firstName: request.ownerFirstName,
+        lastName: request.ownerLastName,
+        phone: request.phone,
       });
       const warehouse = await tx.invexWarehouse.create({
         data: { companyId, branchId: branch.id, name: "Almacén principal", code: "MAIN", isDefault: true, isActive: true },
@@ -584,7 +580,9 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
       return { success: false, error: "No pudimos finalizar el registro. Inicia sesión si ya tienes una cuenta o contacta a KR System." };
     }
-    throw error;
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("Invex signup confirmation failed", { code });
+    return { success: false, error: "No pudimos completar el registro. Intenta de nuevo en unos minutos." };
   }
 }
 
