@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BadgeCheck, Boxes, ClipboardList, ShieldCheck } from "lucide-react";
-import { InvexLogo, InvexMark } from "@/components/invex-logo";
+import { InvexLogo } from "@/components/invex-logo";
 
 export function RegistrationShell({
   eyebrow,
@@ -20,11 +20,8 @@ export function RegistrationShell({
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-48 size-[430px] rounded-full border border-white/10" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-32 size-[280px] rounded-full border border-white/10" />
           <div className="relative">
-            <span className="inline-flex items-center gap-2.5">
-              <InvexMark className="size-11 shrink-0 text-white" />
-              <span className="text-base font-semibold tracking-[0.1em] text-white">INVEX</span>
-            </span>
-            <p className="mt-2 pl-[54px] text-[10px] font-medium tracking-[.16em] text-white/60">INVENTARIO Y MOVIMIENTOS</p>
+            <InvexLogo inverse />
+            <p className="mt-2 text-[10px] font-medium tracking-[.16em] text-white/60">INVENTARIO Y MOVIMIENTOS</p>
           </div>
 
           <div className="relative max-w-[340px] py-12">
@@ -44,7 +41,7 @@ export function RegistrationShell({
         <section className="min-w-0 px-5 py-7 sm:px-10 sm:py-10 lg:px-12 lg:py-12">
           <div className="mb-7 lg:hidden">
             <InvexLogo compact />
-            <p className="mt-1.5 pl-[47px] text-[9px] font-medium tracking-[.14em] text-ink-muted">INVENTARIO Y MOVIMIENTOS</p>
+            <p className="mt-1.5 text-[9px] font-medium tracking-[.14em] text-ink-muted">INVENTARIO Y MOVIMIENTOS</p>
           </div>
           <div className="mb-7 flex items-start gap-3">
             <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-brand/8 text-brand">
