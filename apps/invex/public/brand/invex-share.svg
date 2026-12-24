@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>Invex · Inventario y movimientos</title>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#25235e"/>
+      <stop offset="1" stop-color="#433ddd"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#background)"/>
+  <circle cx="1110" cy="95" r="270" fill="#7068f8" opacity=".24"/>
+  <circle cx="1110" cy="95" r="194" fill="none" stroke="#aaa7ff" stroke-width="2" opacity=".35"/>
+  <circle cx="1110" cy="95" r="130" fill="none" stroke="#aaa7ff" stroke-width="2" opacity=".35"/>
+  <g transform="translate(90 185) scale(1.8)" fill="#fff">
+    <path d="M0 0h20v80H0zM31 0h23l43 51V0h22v80H96L53 29v51H31zM125 0h24l31 55 30-55h24l-45 80h-19zM240 0h70v18h-47v13h42v17h-42v14h48v18h-71zM316 0h27l18 25 18-25h27l-31 39 33 41h-28l-20-27-20 27h-28l34-41z"/>
+  </g>
+  <text x="90" y="435" fill="#fff" font-family="Arial, sans-serif" font-size="38" font-weight="700">Inventario y movimientos</text>
+  <text x="90" y="502" fill="#d8d7ff" font-family="Arial, sans-serif" font-size="25">Invex · KR System</text>
+</svg>
