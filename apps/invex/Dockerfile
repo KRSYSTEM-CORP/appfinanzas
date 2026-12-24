@@ -4,6 +4,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM dependencies AS migrator
+WORKDIR /app
+COPY . .
+CMD ["npx", "prisma", "migrate", "deploy"]
+
 FROM node:22-alpine AS builder
 RUN apk add --no-cache openssl
 WORKDIR /app

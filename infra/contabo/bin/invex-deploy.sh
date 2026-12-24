@@ -34,6 +34,7 @@ if [[ ! "$tag" =~ ^[a-f0-9]{12}$ ]]; then
   echo "No se pudo derivar una etiqueta segura de la revisión." >&2
   exit 2
 fi
+rollback_env_file="${INVEX_ROLLBACK_ENV_FILE:-}"
 
 bundle="$(mktemp "${TMPDIR:-/tmp}/kr-invex-deploy.XXXXXX")"
 compose_bundle="$(mktemp "${TMPDIR:-/tmp}/kr-invex-compose.XXXXXX")"
@@ -44,9 +45,10 @@ git -C "$source_dir" show "${commit}:infra/contabo/invex/compose.yml" > "$compos
 scp "${ssh_args[@]}" "$bundle" "$target:/tmp/kr-invex-${tag}.tar.gz"
 scp "${ssh_args[@]}" "$compose_bundle" "$target:/tmp/kr-invex-compose-${tag}.yml"
 
-ssh "${ssh_args[@]}" "$target" "TAG='${tag}' bash -s" <<'REMOTE'
+ssh "${ssh_args[@]}" "$target" "TAG='${tag}' ROLLBACK_ENV_FILE='${rollback_env_file}' bash -s" <<'REMOTE'
 set -euo pipefail
 tag="$TAG"
+rollback_env_file="$ROLLBACK_ENV_FILE"
 compose_dir=/opt/kr/invex
 compose_file="$compose_dir/compose.yml"
 source_dir="/tmp/kr-invex-source-${tag}"
@@ -63,6 +65,14 @@ if [[ ! -r "$compose_dir/invex.env" ]]; then
 fi
 if [[ "$(stat -c '%a' "$compose_dir/invex.env")" != "600" ]]; then
   echo "El archivo /opt/kr/invex/invex.env debe tener permisos 600." >&2
+  exit 2
+fi
+if [[ ! -r "$compose_dir/migration.env" || "$(stat -c '%a' "$compose_dir/migration.env")" != "600" ]]; then
+  echo "Falta /opt/kr/invex/migration.env o sus permisos no son 600." >&2
+  exit 2
+fi
+if ! grep -Eq '^MIGRATION_DATABASE_URL=.+$' "$compose_dir/migration.env"; then
+  echo "Falta MIGRATION_DATABASE_URL en el archivo privado migration.env." >&2
   exit 2
 fi
 required_env=(DATABASE_URL AUTH_DATABASE_URL SIGNUP_DATABASE_URL PLATFORM_ADMIN_DATABASE_URL INVEX_AUTH_SECRET INVEX_PLATFORM_ADMIN_AUTH_SECRET INVEX_TURNSTILE_SECRET_KEY NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY RESEND_API_KEY INVEX_RESEND_FROM_EMAIL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET)
@@ -88,6 +98,9 @@ restore_compose() {
   else
     rm -f "$compose_file"
   fi
+  if [[ -n "$rollback_env_file" && -r "$rollback_env_file" ]]; then
+    cp -p "$rollback_env_file" "$compose_dir/invex.env"
+  fi
   restore_needed=0
 }
 cleanup() {
@@ -110,6 +123,15 @@ fi
 rm -rf "$source_dir"
 mkdir -p "$source_dir"
 tar -xzf "/tmp/kr-invex-${tag}.tar.gz" -C "$source_dir"
+docker_run build --target migrator -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex-migrator:${tag}" "$source_dir/apps/invex"
+docker_run run --rm --network kr-net --env-file "$compose_dir/migration.env" "kr-invex-migrator:${tag}"
+if [[ -f "$compose_dir/legacy-import.env" ]]; then
+  if [[ "$(stat -c '%a' "$compose_dir/legacy-import.env")" != "600" ]] || ! grep -Eq '^SOURCE_DATABASE_URL=.+$' "$compose_dir/legacy-import.env"; then
+    echo "legacy-import.env debe tener modo 600 y SOURCE_DATABASE_URL configurado." >&2
+    exit 2
+  fi
+  docker_run run --rm --network kr-net --env-file "$compose_dir/migration.env" --env-file "$compose_dir/legacy-import.env" "kr-invex-migrator:${tag}" node prisma/bootstrap/migrate-legacy-invex.mjs
+fi
 docker_run build --build-arg "NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY=${turnstile_site_key}" -f "$source_dir/apps/invex/Dockerfile" -t "kr-invex:${tag}" "$source_dir/apps/invex"
 
 if ! TAG="$tag" docker_run compose -f "$compose_file" up -d --no-deps invex; then

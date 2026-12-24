@@ -4,6 +4,8 @@
 
 El logotipo de Invex es un **wordmark tipográfico**: la palabra `INVEX`, sin isotipo, marco ni emblema independiente. Mantiene una lectura rápida en pantallas de almacén y en tamaños pequeños.
 
+El archivo PNG transparente de alta resolución está en `apps/invex/public/invex-wordmark.png`. La interfaz usa el componente `apps/invex/components/invex-logo.tsx` para conservar nitidez y contraste en sus variantes claras e inversas.
+
 - La construcción principal usa `INV` en tinta y `EX` en azul de marca.
 - La variante inversa usa una sola tinta clara sobre fondos oscuros.
 - Se escribe siempre en mayúsculas y se conserva la proporción original.
