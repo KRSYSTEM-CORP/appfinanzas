@@ -836,7 +836,7 @@ GRANT UPDATE ("approvalStatus", "approvedByAdminId", "approvedAt", "rejectedByAd
     ON TABLE public."Company" TO invex_platform_admin;
 GRANT SELECT ("companyId", "email")
     ON TABLE public."User" TO invex_platform_admin;
-GRANT UPDATE ("status", "updatedAt")
+GRANT UPDATE ("status")
     ON TABLE public."User" TO invex_platform_admin;
 GRANT SELECT ("id", "companyName", "ownerFirstName", "ownerLastName", "email", "phone", "status", "verifiedAt", "companyId", "createdAt", "updatedAt")
     ON TABLE public."RegistrationRequest" TO invex_platform_admin;
