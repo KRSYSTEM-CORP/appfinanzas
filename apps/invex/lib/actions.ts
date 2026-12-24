@@ -24,7 +24,7 @@ const INVALID_LOGIN = "Correo o contraseña incorrectos.";
 
 type ActionResult = { success: boolean; error?: string };
 type SignupCodeResult = { success: true; verificationId: string; email: string } | { success: false; error: string };
-export type LoginResult = { success: true; needsBranch: false } | { success: false; error: string };
+export type LoginResult = { success: true; destination: "/" | "/admin/aprobaciones" } | { success: false; error: string };
 const COMPANY_ROLE_PERMISSIONS = new Set(["invex", "invex-purchases", "invex-codes"]);
 
 export type CreateInvexProductResult = { success: true; productId: string; barcode: string; generatedBarcode: boolean } | { success: false; error: string };
@@ -192,6 +192,29 @@ export async function login(formData: FormData): Promise<LoginResult> {
   ]);
   if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
 
+  // The same entry point accepts company and platform accounts. Each account
+  // is verified against its own credentials and receives only its own session.
+  const admin = await withAuthPlatformAdmin(email, (tx) => tx.platformAdmin.findUnique({
+    where: { email },
+    select: { id: true, passwordHash: true, status: true },
+  }));
+  if (admin?.status === "ACTIVE") {
+    const [adminIpAllowed, adminEmailAllowed] = await Promise.all([
+      consumeAttempt("admin-login-ip", ip, 40),
+      consumeAttempt("admin-login-email", email, LOGIN_LIMIT),
+    ]);
+    if (!adminIpAllowed || !adminEmailAllowed) {
+      return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
+    }
+  }
+  if (admin?.status === "ACTIVE" && verifyPassword(password, admin.passwordHash)) {
+    await setInvexPlatformAdminCookie(admin.id);
+    await clearSessionCookie();
+    await clearAttempts("admin-login-email", email);
+    await clearAttempts("login-email", email);
+    return { success: true, destination: "/admin/aprobaciones" };
+  }
+
   const user = await withAuthUser(email, (tx) => tx.user.findUnique({
     where: { email },
     select: { id: true, companyId: true, passwordHash: true, status: true },
@@ -225,8 +248,9 @@ export async function login(formData: FormData): Promise<LoginResult> {
   if (!context.availableBranch) return { success: false, error: "La sucursal asignada a tu perfil no está disponible." };
 
   await setSessionCookie({ uid: user.id, cid: user.companyId, companyName: context.company.name, bid: context.branchId });
+  await clearInvexPlatformAdminCookie();
   await clearAttempts("login-email", email);
-  return { success: true, needsBranch: false };
+  return { success: true, destination: "/" };
 }
 
 function rolePermissions(formData: FormData): string[] | null {
@@ -593,29 +617,6 @@ export async function resendInvexSignupCode(verificationId: string): Promise<Act
   return { success: true };
 }
 
-export async function loginInvexPlatformAdmin(formData: FormData): Promise<ActionResult> {
-  const email = normalizeEmail(formData.get("email"));
-  const passwordValue = formData.get("password");
-  const password = typeof passwordValue === "string" ? passwordValue : "";
-  if (!validEmail(email) || !password) return { success: false, error: INVALID_LOGIN };
-  const ip = await requestIp();
-  const [ipAllowed, emailAllowed] = await Promise.all([
-    consumeAttempt("admin-login-ip", ip, 40),
-    consumeAttempt("admin-login-email", email, LOGIN_LIMIT),
-  ]);
-  if (!ipAllowed || !emailAllowed) return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
-
-  const admin = await withAuthPlatformAdmin(email, (tx) => tx.platformAdmin.findUnique({
-    where: { email },
-    select: { id: true, passwordHash: true, status: true },
-  }));
-  if (!admin || admin.status !== "ACTIVE" || !verifyPassword(password, admin.passwordHash)) return { success: false, error: INVALID_LOGIN };
-
-  await setInvexPlatformAdminCookie(admin.id);
-  await clearAttempts("admin-login-email", email);
-  return { success: true };
-}
-
 export async function listInvexRegistrationRequests(): Promise<Array<{
   id: string;
   companyName: string;
@@ -718,5 +719,5 @@ export async function logout(): Promise<never> {
 
 export async function logoutInvexPlatformAdmin(): Promise<never> {
   await clearInvexPlatformAdminCookie();
-  redirect("/admin/login");
+  redirect("/login");
 }

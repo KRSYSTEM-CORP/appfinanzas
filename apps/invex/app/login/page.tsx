@@ -4,10 +4,12 @@ import { ArrowRight, Boxes, ShieldCheck } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 import { LoginForm } from "@/components/login-form";
 import { getSession } from "@/lib/auth";
+import { getInvexPlatformAdmin } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
+  if (await getInvexPlatformAdmin()) redirect("/admin/aprobaciones");
   const session = await getSession();
   if (session) redirect("/");
 
