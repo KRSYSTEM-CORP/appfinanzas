@@ -79,6 +79,6 @@ export const getInvexPlatformAdmin = cache(async (): Promise<InvexPlatformAdmin 
 
 export async function requireInvexPlatformAdmin(): Promise<InvexPlatformAdmin> {
   const admin = await getInvexPlatformAdmin();
-  if (!admin) redirect("/admin/login");
+  if (!admin) redirect("/login");
   return admin;
 }

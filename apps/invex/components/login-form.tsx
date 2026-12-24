@@ -25,7 +25,7 @@ export function LoginForm() {
         setError(result.error);
         return;
       }
-      router.replace("/");
+      router.replace(result.destination);
       router.refresh();
     });
   }
@@ -36,7 +36,7 @@ export function LoginForm() {
           <div>
             <p className="text-xs font-medium text-ink-muted">ACCESO DE INVEX</p>
             <h2 className="mt-1 text-2xl font-semibold tracking-tight">Inicia sesión</h2>
-            <p className="mt-1.5 text-sm leading-6 text-ink-muted">Usa el correo y la contraseña de tu cuenta de Invex.</p>
+            <p className="mt-1.5 text-sm leading-6 text-ink-muted">Entra con tu cuenta de empresa o tu cuenta administradora de KR System.</p>
           </div>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium">Correo electrónico</span>
