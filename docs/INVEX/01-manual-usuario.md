@@ -41,7 +41,7 @@ Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdene
 
 ## Salidas
 
-1. En el teléfono, pulsa **Escanear** para abrir la salida y la cámara. También puedes abrir **Salidas** y preparar una nueva salida. Se reutiliza tu última salida pendiente cuando existe.
+1. En el teléfono, pulsa **Escanear**. Selecciona el almacén y una salida pendiente o nueva, y abre la cámara. También puedes entrar en **Salidas** y preparar una nueva salida.
 2. Escanea el código de cada producto y escribe la cantidad. Repite para los demás productos.
 3. Revisa el detalle y confirma la salida. El almacén se actualiza con el movimiento confirmado.
 

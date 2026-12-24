@@ -9,7 +9,6 @@ import {
   ScanLine, Search, Sun, UsersRound, Barcode, X,
 } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
-import { openMobileDispatch } from "@/lib/mobile-dispatch";
 
 export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history";
 export type NavItem = { href: string; label: string; icon: NavIcon; group: string };
@@ -67,10 +66,8 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [modal, setModal] = useState<"search" | "more" | "scan" | null>(null);
+  const [modal, setModal] = useState<"search" | "more" | null>(null);
   const [query, setQuery] = useState("");
-  const [scanError, setScanError] = useState("");
-  const [scanning, setScanning] = useState(false);
   const isActive = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
   const groups = [...new Set(items.map((item) => item.group))];
   const initials = person.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "I";
@@ -94,19 +91,9 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  async function startMobileScan() {
-    if (scanning) return;
-    setScanError(""); setScanning(true);
-    try {
-      const preferredId = pathname.match(/^\/salidas\/([a-zA-Z0-9_-]+)$/)?.[1];
-      const result = await openMobileDispatch(preferredId);
-      if (!result.ok) { setScanError(result.error); setModal("scan"); return; }
-      setModal(null);
-      router.push(`/salidas/${encodeURIComponent(result.id)}?escanear=1&intento=${Date.now()}`);
-      router.refresh();
-    } catch {
-      setScanError("No se pudo abrir la salida. Intenta nuevamente."); setModal("scan");
-    } finally { setScanning(false); }
+  function startMobileScan() {
+    const preferredId = pathname.match(/^\/salidas\/([a-zA-Z0-9_-]+)$/)?.[1];
+    router.push(`/salidas?escanear=1${preferredId ? `&borrador=${encodeURIComponent(preferredId)}` : ""}`);
   }
 
   function navLink(item: NavItem, mobile = false) {
@@ -149,7 +136,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     </div>
     <nav aria-label="Navegación móvil" className="invex-mobile-nav">
       {mobileItems.slice(0, 2).map((item) => navLink(item, true))}
-      {canScan && <button type="button" className="invex-mobile-link invex-scan-action" disabled={scanning} onClick={() => void startMobileScan()}><span><ScanLine size={21} /></span>{scanning ? "Abriendo…" : "Escanear"}</button>}
+      {canScan && <button type="button" className="invex-mobile-link invex-scan-action" onClick={startMobileScan}><span><ScanLine size={21} /></span>Escanear</button>}
       {mobileItems.slice(2, canScan ? 3 : 4).map((item) => navLink(item, true))}
       <button type="button" className="invex-mobile-link" onClick={() => setModal("more")}><MoreHorizontal size={22} />Más</button>
     </nav>
@@ -168,10 +155,6 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
       <div className="invex-dialog-links">{items.map((item) => navLink(item))}</div>
       <div className="invex-more-footer"><ThemeToggle /><form action={logoutAction}><button type="submit" className="invex-theme"><LogOut size={17} />Cerrar sesión</button></form></div>
       <p className="mt-2 text-xs text-ink-muted"><Check size={13} className="mr-1 inline" />{person} · {role}</p>
-    </Modal>
-    <Modal title="Salida de almacén" open={modal === "scan"} onClose={() => setModal(null)}>
-      {scanError && <p role="alert" className="text-xs text-red">{scanError}</p>}
-      <button type="button" onClick={() => void startMobileScan()} disabled={scanning} className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white">Reintentar</button>
     </Modal>
   </div>;
 }
