@@ -43,7 +43,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         orderBy: { confirmedAt: "desc" }, take: 5, select: { id: true, reference: true, confirmedAt: true },
       }) : Promise.resolve([]),
       session.canManagePurchases && !window.invalid ? tx.invexPurchaseOrder.groupBy({
-        by: ["orderDate"], where: { ...scope, orderDate: { gte: window.start, lt: window.end } }, _count: { _all: true },
+        by: ["orderDate"], where: { ...scope, cancelledAt: null, orderDate: { gte: window.start, lt: window.end } }, _count: { _all: true },
       }) : Promise.resolve([]),
     ]);
     return { products, stock: Number(stock?._sum.stock ?? 0), low, locations, levels, warehouses, units, receipts, dispatches, orders };

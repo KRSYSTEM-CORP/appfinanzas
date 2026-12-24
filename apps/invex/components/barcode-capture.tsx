@@ -12,6 +12,7 @@ export type BarcodeCaptureProps = {
   label?: string;
   compact?: boolean;
   autoFocus?: boolean;
+  startWithCamera?: boolean;
   disabled?: boolean;
 };
 
@@ -43,11 +44,12 @@ export function BarcodeCapture({
   label = "Escanea el código de barras",
   compact = false,
   autoFocus = true,
+  startWithCamera = false,
   disabled = false,
 }: BarcodeCaptureProps) {
   const [value, setValue] = useState("");
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraState, setCameraState] = useState<CameraState>("idle");
+  const [cameraOpen, setCameraOpen] = useState(startWithCamera);
+  const [cameraState, setCameraState] = useState<CameraState>(startWithCamera ? "requesting" : "idle");
   const [cameraError, setCameraError] = useState("");
   const [cameraAttempt, setCameraAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);

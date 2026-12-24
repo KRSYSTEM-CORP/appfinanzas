@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, requireInvexWarehouse } from "@/lib/guards";
 import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationError } from "@/lib/r2";
+import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
 import { lockWarehouseOperation, operationId, operationReference } from "@/lib/warehouse-idempotency";
 import { withTenant } from "@/lib/tenant";
 
@@ -261,8 +262,9 @@ export async function attachInvoiceToPurchaseOrder(
     const finalKey = finalInvoiceObjectKey(input);
     await withTenant(session.companyId, async (tx) => {
       const actor = await activeActor(tx, session);
+      await lockPurchaseOrder(tx, session.companyId, branchId, purchaseOrderId);
       const order = await tx.invexPurchaseOrder.findFirst({
-        where: { id: purchaseOrderId, companyId: session.companyId, branchId },
+        where: { id: purchaseOrderId, companyId: session.companyId, branchId, cancelledAt: null },
         select: { id: true },
       });
       if (!order) throw new WarehouseError("La orden de compra ya no está disponible en esta sucursal.");
@@ -423,6 +425,12 @@ export async function createReceipt(input: { purchaseOrderId: string; operationI
       const actor = await activeActor(tx, session);
       const reference = operationReference("EN", requireOperationId(input.operationId));
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${reference}`);
+      await lockPurchaseOrder(tx, session.companyId, branchId, input.purchaseOrderId);
+      const order = await tx.invexPurchaseOrder.findFirst({
+        where: { id: input.purchaseOrderId, companyId: session.companyId, branchId, cancelledAt: null },
+        select: { id: true },
+      });
+      if (!order) throw new WarehouseError("La orden de compra no está disponible en esta sucursal.");
       const previous = await tx.invexReceipt.findFirst({
         where: { companyId: session.companyId, branchId, reference },
         select: { id: true, createdById: true, purchaseOrderId: true, warehouseId: true },
@@ -434,11 +442,6 @@ export async function createReceipt(input: { purchaseOrderId: string; operationI
         }
         return previous.id;
       }
-      const order = await tx.invexPurchaseOrder.findFirst({
-        where: { id: input.purchaseOrderId, companyId: session.companyId, branchId },
-        select: { id: true },
-      });
-      if (!order) throw new WarehouseError("La orden de compra no existe en esta sucursal.");
       const { warehouse } = await resolveDefaultLocation(tx, session.companyId, branchId, input.warehouseId);
       const receipt = await tx.invexReceipt.create({
         data: {

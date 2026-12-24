@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       tx.invexPurchaseOrder.findFirst({
         where: {
           id: input.purchaseOrderId as string,
+          cancelledAt: null,
           companyId: session.companyId,
           ...(session.branchId ? { branchId: session.branchId } : {}),
         },

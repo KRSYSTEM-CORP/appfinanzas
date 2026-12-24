@@ -14,7 +14,7 @@ export default async function ReceiptsPage() {
   const branchId = session.branchId;
   const data = await withTenant(session.companyId, async (tx) => {
     const [orders, receipts] = await Promise.all([
-      tx.invexPurchaseOrder.findMany({ where: { companyId: session.companyId, branchId }, orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }], take: 30, select: { id: true, orderNumber: true, supplierName: true, orderDate: true } }),
+      tx.invexPurchaseOrder.findMany({ where: { companyId: session.companyId, branchId, cancelledAt: null }, orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }], take: 30, select: { id: true, orderNumber: true, supplierName: true, orderDate: true } }),
       tx.invexReceipt.findMany({ where: { companyId: session.companyId, branchId }, orderBy: { createdAt: "desc" }, take: 60, select: { id: true, reference: true, purchaseOrderId: true, status: true, createdAt: true, confirmedAt: true, createdById: true, confirmedById: true } }),
     ]);
     const ordersById = new Map(orders.map((order) => [order.id, order]));
