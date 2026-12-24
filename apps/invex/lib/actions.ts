@@ -15,6 +15,7 @@ import { withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupConte
 import { withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
+import { parseCompanyContact } from "@/lib/company-contact";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
 import { requireInvexCodeAdmin, requireInvexTeamAdmin } from "@/lib/guards";
@@ -467,7 +468,9 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
   const phone = String(formData.get("phone") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const turnstileToken = String(formData.get("turnstileToken") ?? "");
+  const contact = parseCompanyContact(formData);
 
+  if (!contact) return { success: false, error: "Revisa los datos de contacto de la empresa." };
   if (companyName.length < 2 || companyName.length > 120) return { success: false, error: "Escribe el nombre de tu empresa (2 a 120 caracteres)." };
   if (fullName.length < 2 || fullName.length > 120) return { success: false, error: "Escribe tu nombre completo." };
   if (!validEmail(email)) return { success: false, error: "Escribe un correo válido." };
@@ -528,11 +531,11 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
     if (previous) {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.update({
         where: { id },
-        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
     } else {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.create({
-        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
     }
   } catch (error) {
@@ -557,7 +560,13 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
   }
   try {
     const result = await withSignupContext({ registrationId: id }, async (tx) => {
-      const claimed = await tx.registrationRequest.updateMany({ where: { id, verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+      const initial = await tx.registrationRequest.findUnique({ where: { id }, select: { companyId: true } });
+      if (!initial) return { error: "El código venció o no es válido. Solicita uno nuevo." };
+      if (initial.companyId) {
+        // Match platform lifecycle lock order before touching the request or user.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${initial.companyId}::text, 0))`;
+      }
+      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: initial.companyId, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
       if (claimed.count !== 1) return { error: "El código venció o no es válido. Solicita uno nuevo." };
 
       const request = await tx.registrationRequest.findUnique({ where: { id } });
@@ -593,7 +602,15 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
 
       const companyId = randomUUID();
       await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
-      const company = await tx.company.create({ data: { id: companyId, name: request.companyName, phone: request.phone, approvalStatus: "PENDING" }, select: { id: true, name: true } });
+      const company = await tx.company.create({ data: {
+        id: companyId, name: request.companyName, phone: request.phone, approvalStatus: "PENDING",
+        fiscalLegalName: request.fiscalLegalName, fiscalRif: request.fiscalRif,
+        fiscalAddress: request.fiscalAddress, fiscalPhone: request.fiscalPhone,
+        businessCountry: request.businessCountry, businessWhatsapp: request.businessWhatsapp,
+        businessInstagram: request.businessInstagram, ownerPhone: request.ownerPhone,
+        contactName: [request.ownerFirstName, request.ownerLastName].filter(Boolean).join(" "),
+        contactEmail: request.email,
+      }, select: { id: true, name: true } });
       const branch = await tx.branch.create({ data: { companyId, name: "Principal", isActive: true }, select: { id: true } });
       const companyRole = await tx.companyRole.create({
         data: { companyId, name: "Administrador", permissions: ["invex", "invex-purchases", "invex-codes"] },
@@ -710,6 +727,9 @@ export async function reviewInvexRegistration(
         select: { id: true, companyId: true, email: true, companyName: true },
       });
       if (!request?.companyId) return null;
+      // All platform changes lock the company before changing its requests.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${request.companyId}::text, 0))`;
+      await tx.$queryRaw`SELECT "id" FROM public."Company" WHERE "id" = ${request.companyId} FOR UPDATE`;
       const claimedRequest = await tx.registrationRequest.updateMany({
         where: { id: request.id, verifiedAt: { not: null }, companyId: request.companyId, status: "PENDING" },
         data: { status },

@@ -4,7 +4,7 @@ import type { InvexApprovalAction, Prisma } from "@prisma/client";
 type ApprovalAudit = {
   companyId: string;
   platformAdminId: string;
-  registrationRequestId: string;
+  registrationRequestId: string | null;
   action: InvexApprovalAction;
   reason: string | null;
 };
