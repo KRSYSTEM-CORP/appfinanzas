@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { ClipboardList } from "lucide-react";
 import { AuthVisual } from "@/components/auth-visual";
-import { InvexLogo } from "@/components/invex-logo";
 
 export function RegistrationShell({
   eyebrow,
@@ -20,10 +19,7 @@ export function RegistrationShell({
         <AuthVisual />
 
         <section className="min-w-0 px-5 py-7 sm:px-10 sm:py-10 lg:px-12 lg:py-12">
-          <div className="mb-7 lg:hidden">
-            <InvexLogo compact />
-            <p className="mt-1.5 text-[9px] font-medium tracking-[.14em] text-ink-muted">INVENTARIO Y MOVIMIENTOS</p>
-          </div>
+
           <div className="mb-7 flex items-start gap-3">
             <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-brand/8 text-brand">
               <ClipboardList className="size-[18px]" />

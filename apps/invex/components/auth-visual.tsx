@@ -2,7 +2,7 @@ import { Boxes, Check, ShieldCheck } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 
 export function AuthVisual() {
-  return <aside className="invex-auth-art hidden lg:flex">
+  return <aside className="invex-auth-art">
     <InvexLogo inverse />
     <div>
       <h2>Inventario en movimiento.</h2>
@@ -13,6 +13,6 @@ export function AuthVisual() {
         <div className="invex-auth-row">Existencias actualizadas <Check size={16} /></div>
       </div>
     </div>
-    <div className="flex items-center gap-2 text-xs text-white/75"><ShieldCheck size={16} />Invex · KR System</div>
+    <div className="invex-auth-signature flex items-center gap-2 text-xs text-white/75"><ShieldCheck size={16} />Invex · KR System</div>
   </aside>;
 }

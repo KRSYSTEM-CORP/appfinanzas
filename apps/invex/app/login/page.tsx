@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { AuthVisual } from "@/components/auth-visual";
-import { InvexLogo } from "@/components/invex-logo";
 import { LoginForm } from "@/components/login-form";
 import { getSession } from "@/lib/auth";
 import { getInvexPlatformAdmin } from "@/lib/admin-auth";
@@ -22,7 +21,7 @@ export default async function LoginPage() {
         <AuthVisual />
 
         <section className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
-          <div className="mb-8 lg:hidden"><InvexLogo compact /><p className="mt-1.5 text-[9px] font-medium tracking-[.14em] text-ink-muted">INVENTARIO Y MOVIMIENTOS</p></div>
+
           <LoginForm />
           <p className="mt-6 text-center text-xs leading-5 text-ink-muted">
             ¿Tu empresa aún no tiene cuenta de Invex?{" "}

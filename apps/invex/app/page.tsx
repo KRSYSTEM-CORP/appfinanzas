@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowDownToLine, ArrowUpFromLine, Barcode, Boxes, ClipboardList, Package, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { InvexWelcome } from "@/components/invex-welcome";
 import { getSession } from "@/lib/auth";
 import { getInvexPlatformAdmin } from "@/lib/admin-auth";
 import { requireInvexSession } from "@/lib/guards";
@@ -18,7 +19,7 @@ type Params = { periodo?: string; desde?: string; hasta?: string };
 export default async function HomePage({ searchParams }: { searchParams: Promise<Params> }) {
   if (await getInvexPlatformAdmin()) redirect("/admin/aprobaciones");
   const existing = await getSession();
-  if (!existing) redirect("/login");
+  if (!existing) return <InvexWelcome />;
   const session = await requireInvexSession();
   const params = await searchParams;
   const window = dashboardWindow(params);
