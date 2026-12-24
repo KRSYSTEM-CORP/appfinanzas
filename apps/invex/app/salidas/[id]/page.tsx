@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { ConfirmDispatchButton } from "@/components/confirm-dispatch-button";
 import { DispatchScanPanel } from "@/components/dispatch-scan-panel";
 import { RemoveDraftLineButton } from "@/components/remove-draft-line-button";
-import { requireInvexSession } from "@/lib/guards";
+import { requireInvexWarehouse } from "@/lib/guards";
 import { withTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const quantity = (value: number) => new Intl.NumberFormat("es-VE", { maximumFrac
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "UTC" }).format(value);
 
 export default async function DispatchDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const { id } = await params;
   const data = await withTenant(session.companyId, async (tx) => {
     const dispatch = await tx.invexDispatch.findFirst({

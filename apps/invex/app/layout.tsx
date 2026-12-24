@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "INVEX · Inventario",
-  description: "Consulta de inventario y sucursales conectada a KR POS.",
+  description: "Sistema independiente de inventario y movimientos de almacén para Invex.",
   applicationName: "INVEX",
 };
 

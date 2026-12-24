@@ -4,18 +4,44 @@ set -uo pipefail
 STAMP=$(date -u +%Y%m%d-%H%M%S); DIR=/opt/kr/backups; mkdir -p $DIR
 PUB=$(cat /etc/kr/age.pub)
 FAIL(){ /usr/local/bin/kr-notify "RESPALDO FALLÓ" "$1"; exit 1; }
-docker exec kr-db-postgres-1 pg_dump -U kr_owner -d kr_pos --format=custom --no-owner > $DIR/bd-$STAMP.dump 2>$DIR/err.log || FAIL "pg_dump falló: $(tail -2 $DIR/err.log)"
-[ -s $DIR/bd-$STAMP.dump ] || FAIL "copia vacía"
+docker exec kr-db-postgres-1 pg_dump -U kr_owner -d kr_pos --format=custom --no-owner > $DIR/bd-$STAMP.dump 2>$DIR/err.log || { rm -f "$DIR/bd-$STAMP.dump"; FAIL "pg_dump falló: $(tail -2 $DIR/err.log)"; }
+[ -s $DIR/bd-$STAMP.dump ] || { rm -f "$DIR/bd-$STAMP.dump"; FAIL "copia vacía"; }
 T=$(docker exec -i kr-db-postgres-1 pg_restore --list < $DIR/bd-$STAMP.dump | grep -c " TABLE " || true)
-[ "$T" -ge 35 ] || FAIL "la copia trae solo $T tablas"
-age -r "$PUB" -o $DIR/bd-$STAMP.dump.age $DIR/bd-$STAMP.dump || FAIL "cifrado falló"
+[ "$T" -ge 35 ] || { rm -f "$DIR/bd-$STAMP.dump"; FAIL "la copia trae solo $T tablas"; }
+age -r "$PUB" -o $DIR/bd-$STAMP.dump.age $DIR/bd-$STAMP.dump || { rm -f "$DIR/bd-$STAMP.dump"; FAIL "cifrado falló"; }
 rm -f $DIR/bd-$STAMP.dump
 SZ=$(du -h $DIR/bd-$STAMP.dump.age | cut -f1)
+if ! INVEX_EXISTS=$(docker exec kr-db-postgres-1 psql -U kr_owner -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname = 'kr_invex'" 2>/dev/null); then
+  FAIL "no se pudo comprobar si existe la base kr_invex"
+fi
+case "$INVEX_EXISTS" in
+  0|1) ;;
+  *) FAIL "la comprobación de kr_invex devolvió un resultado inválido" ;;
+esac
+INVEX_READY=no
+INVEX_SZ=0
+if [ "$INVEX_EXISTS" = 1 ]; then
+  docker exec kr-db-postgres-1 pg_dump -U kr_owner -d kr_invex --format=custom --no-owner > $DIR/invex-$STAMP.dump 2>$DIR/invex-err.log || { rm -f "$DIR/invex-$STAMP.dump"; FAIL "pg_dump de kr_invex falló: $(tail -2 $DIR/invex-err.log)"; }
+  [ -s $DIR/invex-$STAMP.dump ] || { rm -f "$DIR/invex-$STAMP.dump"; FAIL "la copia de kr_invex está vacía"; }
+  IT=$(docker exec -i kr-db-postgres-1 pg_restore --list < $DIR/invex-$STAMP.dump | grep -c " TABLE " || true)
+  [ "$IT" -ge 20 ] || { rm -f "$DIR/invex-$STAMP.dump"; FAIL "la copia de kr_invex trae solo $IT tablas"; }
+  age -r "$PUB" -o $DIR/invex-$STAMP.dump.age $DIR/invex-$STAMP.dump || { rm -f "$DIR/invex-$STAMP.dump"; FAIL "cifrado de kr_invex falló"; }
+  rm -f $DIR/invex-$STAMP.dump
+  INVEX_SZ=$(du -h $DIR/invex-$STAMP.dump.age | cut -f1)
+  INVEX_READY=si
+fi
 OK_R2=no; OK_B2=no
+OK_R2_INVEX=no; OK_B2_INVEX=no
 if [ -f /etc/kr/rclone.conf ]; then
   rclone --config /etc/kr/rclone.conf copyto $DIR/bd-$STAMP.dump.age r2:$(cat /etc/kr/r2.bucket)/bd/bd-$STAMP.dump.age 2>>$DIR/err.log && OK_R2=si
   [ -f /etc/kr/b2.bucket ] && rclone --config /etc/kr/rclone.conf copyto $DIR/bd-$STAMP.dump.age b2:$(cat /etc/kr/b2.bucket)/bd/bd-$STAMP.dump.age 2>>$DIR/err.log && OK_B2=si
+  if [ "$INVEX_READY" = si ]; then
+    rclone --config /etc/kr/rclone.conf copyto $DIR/invex-$STAMP.dump.age r2:$(cat /etc/kr/r2.bucket)/invex/invex-$STAMP.dump.age 2>>$DIR/invex-err.log && OK_R2_INVEX=si
+    [ -f /etc/kr/b2.bucket ] && rclone --config /etc/kr/rclone.conf copyto $DIR/invex-$STAMP.dump.age b2:$(cat /etc/kr/b2.bucket)/invex/invex-$STAMP.dump.age 2>>$DIR/invex-err.log && OK_B2_INVEX=si
+  fi
   [ "$OK_R2" = si ] || /usr/local/bin/kr-notify "RESPALDO: no subió a R2" "Copia local OK ($SZ) pero falló la subida a R2: $(tail -2 $DIR/err.log)"
+  [ "$INVEX_READY" != si ] || [ "$OK_R2_INVEX" = si ] || /usr/local/bin/kr-notify "RESPALDO INVEX: no subió a R2" "Copia local OK ($INVEX_SZ) pero falló la subida a R2: $(tail -2 $DIR/invex-err.log)"
 fi
-find $DIR -name 'bd-*.age' -mtime +3 -delete
+find $DIR \( -name 'bd-*.age' -o -name 'invex-*.age' \) -mtime +3 -delete
 date -Is > $DIR/ultimo-ok; echo "$STAMP $SZ r2=$OK_R2 b2=$OK_B2" >> $DIR/historial.log
+if [ "$INVEX_READY" = si ]; then echo "$STAMP invex=$INVEX_SZ r2=$OK_R2_INVEX b2=$OK_B2_INVEX" >> $DIR/historial.log; fi

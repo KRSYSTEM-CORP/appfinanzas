@@ -12,7 +12,7 @@ import { PRODUCT_LIST_LIMIT, type ListedProduct } from "@/lib/product-image";
 import { ProductSchema, ProductUpdateRowSchema } from "@/lib/validations";
 import type { ActionResult } from "@/lib/types";
 import { Prisma, type TaxCategory } from "@prisma/client";
-import { recordStockMovement, rebaseInvexLevels } from "@/lib/stock-movements";
+import { recordStockMovement } from "@/lib/stock-movements";
 import { addQty, formatQtyUnit, subQty, toQty, unitColumns, validateQty } from "@/lib/units";
 
 // La lista tiene un TTL corto como red de seguridad, pero NO se confía en él: toda acción que cambie
@@ -330,9 +330,6 @@ export async function updateProduct(id: string, formData: FormData): Promise<Act
         : stockAdd != null
           ? addQty(existingStock, stockAdd)
           : (stock ?? 0);
-      if (!existing.trackStock && trackStock) {
-        await rebaseInvexLevels(tx, { companyId, branchId, productId: existing.id, stock: existingStock });
-      }
       if (stockAdd != null) {
         const chk = validateQty(stockAdd, rest.unit, { allowZero: true });
         if (!chk.ok) throw new Error(chk.error);
@@ -516,7 +513,7 @@ export async function bulkImportProducts(rows: BulkImportRow[]): Promise<BulkImp
 
         if (existing) {
           // The no-SKU path resolves by name first, so lock and reload its
-          // actual row before computing stock deltas or rebasing Invex levels.
+          // actual row before computing stock deltas.
           await tx.$queryRaw`
             SELECT "id" FROM "Product"
             WHERE "id" = ${existing.id} AND "companyId" = ${companyId} AND "branchId" = ${branchId}
@@ -544,9 +541,6 @@ export async function bulkImportProducts(rows: BulkImportRow[]): Promise<BulkImp
             ...(has("bulkPrice") ? { bulkPriceCents: bulkPrice } : {}),
             ...(has("bulkMinQty") ? { bulkMinQty: rest.bulkMinQty } : {}),
           };
-          if (!existing.trackStock && has("trackStock") && trackStock) {
-            await rebaseInvexLevels(tx, { companyId, branchId, productId: existing.id, stock: existingStock });
-          }
           await tx.product.update({ where: { id: existing.id }, data });
           if (nextStock !== existingStock) await recordStockMovement(tx, {
             companyId, branchId, productId: existing.id, productName: existing.name, actorId, actorName,
@@ -716,9 +710,6 @@ export async function bulkUpdateProducts(rows: BulkUpdateRow[]): Promise<BulkUpd
       if (bulkMinQty !== undefined) data.bulkMinQty = bulkMinQty;
 
       try {
-        if (!existing.trackStock && trackStock === true) {
-          await rebaseInvexLevels(tx, { companyId, branchId, productId: existing.id, stock: toQty(existing.stock) });
-        }
         await tx.product.update({ where: { id: existing.id }, data });
         if (stock !== undefined && stock !== toQty(existing.stock)) await recordStockMovement(tx, {
           companyId, branchId, productId: existing.id, productName: existing.name, actorId, actorName,

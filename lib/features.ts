@@ -23,15 +23,9 @@ export type FeatureDef = {
   permission?: PermissionId;
 };
 
-export const FEATURES: FeatureDef[] = [
-  {
-    id: "invex",
-    label: "Invex",
-    description: "Control de almacén, recepción y salidas por escaneo e historial de órdenes de compra.",
-    href: "https://invex.krsystem-corp.com",
-    permission: "invex",
-  },
-];
+// Invex is a separate SaaS with its own registrations, tenants, roles and
+// authentication. It is deliberately not gated or managed from KR POS.
+export const FEATURES: FeatureDef[] = [];
 
 const FEATURE_IDS = new Set(FEATURES.map((f) => f.id));
 

@@ -1,52 +1,49 @@
 # Invex
 
-Invex es una aplicación Next.js independiente del contenedor de KR POS que usa las cuentas, sucursales, productos y existencias existentes. La interfaz se adapta a escritorio y teléfono; el lector USB/Bluetooth funciona como teclado y el teléfono puede escanear con la cámara trasera por HTTPS.
+Invex is a standalone multi-company warehouse system served at `invex.krsystem-corp.com`. Companies register directly in Invex, verify their email and wait for a KR System platform administrator to approve access. Invex has its own PostgreSQL database, users, passwords, sessions, roles, branches, products and stock. It does not authenticate with KR POS or synchronize catalogs or stock.
 
-## Módulos
+The responsive interface supports desktop and phones. A USB/Bluetooth barcode gun works as a keyboard; phones use the rear camera over HTTPS.
 
-- **Almacén:** existencias por producto, almacén y ubicación, con mínimos.
-- **Órdenes de compra:** historial de proveedor, fecha, factura y productos. No registra cuentas, pagos ni montos.
-- **Entradas:** recepción vinculada a una orden. El sistema registra productos escaneados y cantidades; las existencias solo cambian al confirmar.
-- **Salidas:** los perfiles autorizados escanean los productos y cantidades que retiran; al confirmar se actualizan KR POS y los niveles por ubicación en la misma transacción.
-- **Códigos:** búsqueda, historial de lecturas, generación interna Code128 y etiquetas adhesivas imprimibles de 50 × 30 mm.
-- **Reportes:** órdenes de compra agrupadas por día, semana, mes, trimestre o año, con filtro de fechas.
+## Modules
 
-Las confirmaciones guardan el perfil que las realizó en el historial de movimientos. Los borradores se pueden corregir quitando lecturas antes de confirmar. Las entradas excedentes sobre la cantidad de la orden se bloquean; las recepciones parciales se permiten.
+- **Almacén:** quantities by product, warehouse and location, with stock thresholds.
+- **Órdenes de compra:** purchase history by supplier, date, invoice and products. It does not record payments, accounts payable or accounting.
+- **Entradas:** scan and confirm received products and quantities against purchase orders. Stock changes only after confirmation.
+- **Salidas:** permitted users scan items and quantities; confirmation updates Invex stock and records the user.
+- **Códigos:** barcode lookup/history, internal Code128 generation and 50 × 30 mm printable labels.
+- **Reportes:** purchase orders grouped by day, week, month, quarter or year, with date filters.
 
-## Variables de entorno
+## Identity and tenant access
 
-- `DATABASE_URL`: conexión PostgreSQL de KR POS. Debe usar las credenciales y políticas RLS que permitan las consultas de la empresa activa.
-- `AUTH_SECRET`: el mismo valor de `AUTH_SECRET` configurado en KR POS. Se usa para validar y emitir la cookie firmada `session` en el formato de KR POS.
-- `DIRECT_URL`: opcional; solo se usa por Prisma CLI para generar el cliente si está configurada. Invex no ejecuta migraciones.
-- `PORT`: opcional; el contenedor usa `3000` y `npm run dev` usa `3011`.
-- `PG_POOL_MAX`, `PG_CONNECT_TIMEOUT_MS`, `PG_STATEMENT_TIMEOUT_MS`: opcionales para ajustar el pool y los tiempos de PostgreSQL.
-- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`: credenciales de servidor para adjuntos de facturas. Usa un bucket privado y permisos limitados a `PutObject`, `GetObject` y `HeadObject`.
+`/registro` asks for company and owner details, password, consent and a Turnstile check. Invex sends a six-digit code that expires after ten minutes and allows five attempts. After email confirmation, the company and owner are created as pending. No warehouse or report route grants access before a platform administrator approves the request. The approval decision and reason are recorded in Invex.
 
-`AUTH_SECRET` debe coincidir exactamente con el configurado en KR POS; no se comparte ni se copia el valor al repositorio. Invex emite su propia cookie `session` en su host. No requiere ni intenta compartir la cookie del navegador con el subdominio de KR POS. El usuario inicia sesión con su cuenta de KR POS y luego elige un perfil e ingresa su PIN.
+The initial platform admin is provisioned through the one-time bootstrap script using the current KR System superadmin email and a new Invex-only password. It does not copy or reuse KR POS credentials. See `docs/INVEX-DATABASE-BOOTSTRAP.md` for database roles and the safe bootstrap sequence.
 
-## Acceso a empresa y perfil
+Each company owns its users, roles, branches and products. The approved owner manages its users and permissions. Every operational query runs in `withTenant(companyId, ...)` and PostgreSQL RLS enforces the same tenant boundary.
 
-La empresa debe incluir `invex` en `Company.enabledFeatures`. Las cuentas usan la misma contraseña de KR POS y el perfil activo conserva su sucursal asignada. En roles personalizados de KR POS, estos permisos controlan los módulos:
+## Environment variables
 
-- `invex`: consulta de almacén y preparación/confirmación de salidas.
-- `invex-purchases`: órdenes de compra, entradas y reportes.
-- `invex-codes`: creación de códigos internos; la consulta de códigos está disponible para perfiles con `invex`.
+See `.env.example`. The application uses four purpose-specific URLs into a dedicated `kr_invex` PostgreSQL database:
 
-El rol Almacenista predeterminado solo recibe `invex`. Gerentes sin rol personalizado mantienen el acceso implícito de gerencia; a los gerentes con rol personalizado se les pueden otorgar estos permisos desde Equipo en KR POS. Toda acción comprueba sesión y permiso en el servidor. Las consultas de empresa y sucursal se ejecutan dentro de `withTenant(companyId, ...)`.
+- `DATABASE_URL`: tenant operational role (`invex_runtime`).
+- `AUTH_DATABASE_URL`: exact-email account lookup and rate-limit counters (`invex_auth`).
+- `SIGNUP_DATABASE_URL`: email verification and creation of the initial pending tenant (`invex_signup`).
+- `PLATFORM_ADMIN_DATABASE_URL`: review, approval and audit (`invex_platform_admin`).
+- `INVEX_AUTH_SECRET` and `INVEX_PLATFORM_ADMIN_AUTH_SECRET`: unrelated session signing keys for customers and platform admin.
+- `NEXT_PUBLIC_INVEX_TURNSTILE_SITE_KEY` and `INVEX_TURNSTILE_SECRET_KEY`: Invex-specific Turnstile keys. The public site key is embedded into the image at build time.
+- `RESEND_API_KEY` and `INVEX_RESEND_FROM_EMAIL`: code and decision notices.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`: server-only credentials for private invoice objects.
+- `MIGRATION_DATABASE_URL`: used only for Prisma migrations; never put it in the runtime container environment.
 
-El schema Prisma local es una proyección versionada de los modelos existentes de KR POS. No contiene migraciones ni modifica la estructura de la base compartida. Cuando se cambien estos modelos, hay que sincronizar esta proyección antes del despliegue de Invex.
+Never point any Invex URL at KR POS or the previous shared Invex database. Never reuse KR POS session or password secrets. Runtime secrets belong in `/opt/kr/invex/invex.env` on the server with mode `600`; they do not belong in source control.
 
-## Facturas privadas en R2
+## Private invoices in R2
 
-Las facturas se guardan en Cloudflare R2; Postgres solo conserva la metadata y la clave del objeto. Configura las cuatro variables `R2_*` anteriores únicamente en el entorno del servidor. El bucket debe permanecer privado y no debe tener dominio público. Invex firma URLs de carga y lectura que duran 3 minutos; el endpoint de carga valida el tipo, el tamaño, la sesión, el permiso de gerente y que la orden pertenezca a la empresa y a la sucursal permitida por la sesión.
+Invoices are stored in Cloudflare R2. PostgreSQL stores only metadata and object keys. The bucket stays private; uploads and reads use short-lived signed URLs after server-side checks for session, permission, tenant and order. Images are compressed before upload. PDFs remain unmodified. Old R2 object keys remain readable during data migration and rollback.
 
-`InvoiceUpload` recibe un `purchaseOrderId` ya creado y acepta PDF, JPEG, PNG, WebP y formatos HEIC/AVIF que el navegador pueda decodificar. Convierte imágenes a JPEG/WebP y reduce el lado mayor a 2200 px; el objeto final puede pesar hasta 8 MB. Los PDF se suben sin conversión y pueden pesar hasta 16 MB. `POST /api/invoices/upload-url` devuelve una URL temporal para el PUT; después, el componente llama `onUploaded({ objectKey, contentType, sizeBytes })` para que `attachInvoiceToPurchaseOrder` compruebe el objeto en R2 y registre solo metadata en `InvexPurchaseOrderAttachment`. La subida, la asociación de metadata y la lectura temporal requieren `invex-purchases`. `GET /api/invoices/attachments/{attachmentId}/download-url` verifica la sesión y que la metadata y la orden coincidan en empresa y sucursal.
+In bucket CORS, allow `PUT` and `GET` from the Invex hostname and `http://localhost:3011` in development, including the `Content-Type` header. Do not expose invoices on a public bucket domain.
 
-En la configuración CORS del bucket, permite `PUT` y `GET` desde el hostname de Invex y desde `http://localhost:3011` durante desarrollo; permite el encabezado `Content-Type`. No uses una URL pública para las facturas.
-
-La carga a R2 ocurre antes de registrar la metadata en Postgres. Si falla `attachInvoiceToPurchaseOrder` o se cancela el flujo después del PUT, queda un objeto huérfano. Por ahora no se borra automáticamente; conviene eliminar periódicamente objetos antiguos bajo `companies/*/branches/*/purchase-orders/*/` que no aparezcan en `InvexPurchaseOrderAttachment`.
-
-## Desarrollo y contenedor
+## Development and container
 
 ```sh
 npm install
@@ -54,6 +51,4 @@ npm run db:generate
 npm run dev
 ```
 
-`npm run build` genera el cliente Prisma y compila el servidor standalone. El `Dockerfile` de esta carpeta construye una imagen separada que escucha en el puerto 3000 y corre como usuario no-root; el proxy del VPS puede asignarle su propio hostname. `npm run dev` usa el puerto local 3011.
-
-`GET /api/health` devuelve `200` cuando Invex puede consultar PostgreSQL y `503` si no puede; no expone detalles de conexión.
+`npm run build` generates the Prisma client and compiles the standalone server. This app has its own Docker image and runs as a non-root user. `npm run dev` uses port 3011; the container listens on 3000. `GET /api/health` returns `200` when Invex can query PostgreSQL and `503` when it cannot, without exposing connection details.

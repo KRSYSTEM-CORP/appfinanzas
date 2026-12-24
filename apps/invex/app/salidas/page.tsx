@@ -2,14 +2,14 @@ import Link from "next/link";
 import { ArrowUpFromLine, Boxes } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { CreateDispatchButton } from "@/components/create-dispatch-button";
-import { requireInvexSession } from "@/lib/guards";
+import { requireInvexWarehouse } from "@/lib/guards";
 import { withTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(value);
 
 export default async function DispatchesPage() {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   if (!session.branchId) return <AppShell session={session} active="/salidas"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
   const branchId = session.branchId;
   const data = await withTenant(session.companyId, async (tx) => {

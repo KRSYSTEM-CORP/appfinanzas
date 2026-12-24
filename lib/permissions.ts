@@ -4,9 +4,6 @@
 export const PERMISSIONS = [
   { id: "pos", label: "Punto de venta" },
   { id: "inventory", label: "Inventario" },
-  { id: "invex", label: "Invex · acceso al almacén" },
-  { id: "invex-purchases", label: "Invex · órdenes y reportes" },
-  { id: "invex-codes", label: "Invex · administración de códigos" },
   { id: "purchases", label: "Compras y proveedores" },
   { id: "crm", label: "Clientes (CRM)" },
   { id: "admin", label: "Administración" },
@@ -30,7 +27,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
   { name: "Gerente", baseRole: "GERENTE", permissions: ALL_PERMISSIONS.filter((p) => p !== "settings") },
   { name: "Cajero", baseRole: "VENDEDOR", permissions: ["pos", "cash", "crm"] },
   { name: "Vendedor", baseRole: "VENDEDOR", permissions: ["pos", "crm"] },
-  { name: "Almacenista", baseRole: "VENDEDOR", permissions: ["invex"] },
+  { name: "Almacenista", baseRole: "VENDEDOR", permissions: ["inventory"] },
   { name: "Contador", baseRole: "VENDEDOR", permissions: ["admin", "stats", "purchases", "costs"] },
 ];
 

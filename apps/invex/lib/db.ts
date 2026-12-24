@@ -2,26 +2,54 @@ import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const globalForInvex = globalThis as typeof globalThis & { invexPrisma?: PrismaClient };
+const globalForInvex = globalThis as typeof globalThis & {
+  invexPrisma?: PrismaClient;
+  invexAuthPrisma?: PrismaClient;
+  invexSignupPrisma?: PrismaClient;
+  invexPlatformAdminPrisma?: PrismaClient;
+};
 
-export function getPrisma(): PrismaClient {
-  if (globalForInvex.invexPrisma) return globalForInvex.invexPrisma;
-
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("DATABASE_URL no está configurada para Invex.");
-
+function createClient(connectionString: string, max: number): PrismaClient {
   const adapter = new PrismaPg({
     connectionString,
-    max: Number(process.env.PG_POOL_MAX ?? 8),
+    max,
     connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS ?? 10_000),
     idleTimeoutMillis: 30_000,
     statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS ?? 60_000),
   });
-  const client = new PrismaClient({ adapter });
+  return new PrismaClient({ adapter });
+}
 
-  // Invex runs as a long-lived standalone Node server in its own container.
-  // Keep one pool in production too; otherwise each tenant transaction creates
-  // another Prisma client and can exhaust PostgreSQL's connection limit.
+function requiredUrl(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} no está configurada para Invex.`);
+  return value;
+}
+
+export function getPrisma(): PrismaClient {
+  if (globalForInvex.invexPrisma) return globalForInvex.invexPrisma;
+  const client = createClient(requiredUrl("DATABASE_URL"), Number(process.env.PG_POOL_MAX ?? 8));
   globalForInvex.invexPrisma = client;
+  return client;
+}
+
+export function getAuthPrisma(): PrismaClient {
+  if (globalForInvex.invexAuthPrisma) return globalForInvex.invexAuthPrisma;
+  const client = createClient(requiredUrl("AUTH_DATABASE_URL"), Number(process.env.AUTH_PG_POOL_MAX ?? 2));
+  globalForInvex.invexAuthPrisma = client;
+  return client;
+}
+
+export function getSignupPrisma(): PrismaClient {
+  if (globalForInvex.invexSignupPrisma) return globalForInvex.invexSignupPrisma;
+  const client = createClient(requiredUrl("SIGNUP_DATABASE_URL"), Number(process.env.SIGNUP_PG_POOL_MAX ?? 2));
+  globalForInvex.invexSignupPrisma = client;
+  return client;
+}
+
+export function getPlatformAdminPrisma(): PrismaClient {
+  if (globalForInvex.invexPlatformAdminPrisma) return globalForInvex.invexPlatformAdminPrisma;
+  const client = createClient(requiredUrl("PLATFORM_ADMIN_DATABASE_URL"), Number(process.env.PLATFORM_ADMIN_PG_POOL_MAX ?? 2));
+  globalForInvex.invexPlatformAdminPrisma = client;
   return client;
 }

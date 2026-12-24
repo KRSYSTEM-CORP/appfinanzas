@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Boxes, Search, Truck, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { requireInvexSession } from "@/lib/guards";
+import { requireInvexWarehouse } from "@/lib/guards";
 import { withTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const number = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const session = await requireInvexSession();
+  const session = await requireInvexWarehouse();
   const { q = "" } = await searchParams;
   const query = q.trim().slice(0, 100);
   const branchId = session.branchId;
@@ -80,7 +80,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <div><h2 className="text-sm font-semibold">Existencias</h2><p className="mt-1 text-[11px] text-ink-muted">{data.warehouses.length} {data.warehouses.length === 1 ? "almacén activo" : "almacenes activos"}</p></div>
           <form action="/inventario" className="flex gap-2"><label className="relative min-w-0 flex-1"><span className="sr-only">Buscar producto</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" /><input name="q" defaultValue={query} placeholder="Buscar producto o código" className="h-10 w-full min-w-[190px] rounded-xl border border-line bg-surface pl-9 pr-3 text-xs outline-none focus:border-brand" /></label><button className="h-10 rounded-xl border border-line px-3 text-xs font-semibold hover:bg-surface-soft">Buscar</button></form>
         </div>
-        {data.products.length === 0 ? <div className="px-5 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-surface-soft text-ink-muted"><Boxes className="size-5" /></span><h3 className="mt-3 text-sm font-semibold">No encontramos productos</h3><p className="mt-1 text-xs text-ink-muted">Ajusta la búsqueda o revisa los productos con control de existencias en KR POS.</p></div> : <>
+        {data.products.length === 0 ? <div className="px-5 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-surface-soft text-ink-muted"><Boxes className="size-5" /></span><h3 className="mt-3 text-sm font-semibold">No encontramos productos</h3><p className="mt-1 text-xs text-ink-muted">Ajusta la búsqueda o registra productos propios de Invex.</p></div> : <>
           <div className="divide-y divide-line sm:hidden">{data.products.map((product) => <article key={product.id} className="px-4 py-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{product.name}</h3><p className="mt-1 truncate text-[11px] text-ink-muted">{product.sku ?? "Sin código"}{product.category ? ` · ${product.category}` : ""}</p></div><Badge low={product.stock <= product.lowStockThreshold} /></div><p className="tabular mt-3 text-lg font-semibold">{number(product.stock)} <span className="text-xs font-normal text-ink-muted">{product.unit}</span></p><p className="mt-1 text-[10px] text-ink-muted">Mínimo: {number(product.lowStockThreshold)} {product.unit}</p>{product.levels.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{product.levels.map((level, index) => <span key={`${level.warehouseId}-${index}`} className="rounded-lg bg-surface-soft px-2 py-1 text-[10px] text-ink-muted">{level.warehouseName} / {level.locationCode}: <strong className="text-ink">{number(level.quantity)}</strong></span>)}</div>}</article>)}</div>
           <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[720px] text-left text-xs"><thead className="bg-surface-soft/60 text-[10px] font-semibold uppercase tracking-wide text-ink-muted"><tr><th className="px-5 py-3">Producto</th><th className="px-3 py-3">Código</th><th className="px-3 py-3">Almacenes y ubicaciones</th><th className="px-3 py-3 text-right">Existencia</th><th className="px-5 py-3 text-right">Estado</th></tr></thead><tbody className="divide-y divide-line">{data.products.map((product) => <tr key={product.id} className="hover:bg-surface-soft/40"><td className="px-5 py-3.5"><span className="block font-semibold">{product.name}</span><span className="mt-0.5 block text-[10px] text-ink-muted">{product.category ?? product.unit}</span></td><td className="px-3 py-3.5 font-mono text-ink-muted">{product.sku ?? "—"}</td><td className="px-3 py-3.5 text-[10px] text-ink-muted">{product.levels.length ? product.levels.map((level) => `${level.warehouseName} / ${level.locationCode}: ${number(level.quantity)}`).join(" · ") : "Sin desglose por ubicación"}</td><td className="tabular px-3 py-3.5 text-right font-semibold">{number(product.stock)} <span className="font-normal text-ink-muted">{product.unit}</span></td><td className="px-5 py-3.5 text-right"><Badge low={product.stock <= product.lowStockThreshold} /></td></tr>)}</tbody></table></div>
         </>}

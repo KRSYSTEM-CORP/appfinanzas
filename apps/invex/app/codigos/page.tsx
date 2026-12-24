@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, Barcode, Clock3, PackageSearch, Search, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { BarcodeGenerator } from "@/components/barcode-generator";
-import { requireInvexSession } from "@/lib/guards";
+import { requireInvexBarcodeAccess } from "@/lib/guards";
 import { withTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -36,13 +36,13 @@ const number = (value: number) => new Intl.NumberFormat("es-VE", { maximumFracti
 const date = (value: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeStyle: "short" }).format(value);
 
 export default async function BarcodesPage({ searchParams }: { searchParams: SearchParams }) {
-  const session = await requireInvexSession();
+  const session = await requireInvexBarcodeAccess();
   const search = await searchParams;
   const query = one(search.q).trim().slice(0, 100);
   const productId = one(search.producto).trim().slice(0, 128);
   const requestedCode = one(search.codigo).trim().slice(0, 128);
   const returnTo = safeReturnTo(one(search.returnTo));
-  const canManage = session.canManageBarcodes;
+  const canManage = session.canManageBarcodes || session.canManagePurchases;
 
   if (!session.branchId) {
     return <AppShell session={session} active="/codigos"><p className="text-sm text-ink-muted">Tu perfil necesita una sucursal activa.</p></AppShell>;
