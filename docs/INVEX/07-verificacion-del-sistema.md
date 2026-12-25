@@ -38,6 +38,8 @@ La cámara física, la pistola de códigos, la impresora, los correos reales y l
 
 Consulta el [detalle de las pruebas funcionales](QA-FUNCIONAL.md).
 
+La versión integrada superó 36 pruebas unitarias, las cinco suites de integración, TypeScript, ESLint y la compilación de Invex. La auditoría de dependencias de npm no informó vulnerabilidades en la revisión.
+
 ## Límites de la verificación
 
 - La validación del icono incluye los archivos publicados y sus tamaños. La apariencia final depende del sistema operativo y su caché. No se ha comprobado físicamente un teléfono.
