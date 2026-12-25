@@ -31,6 +31,19 @@ El servidor de desarrollo escucha en el puerto 3011. Para comprobar la compilaci
 3. Antes de publicar, conserva la etiqueta de la imagen anterior y verifica los respaldos disponibles. Ante una falla del servicio, el responsable puede restaurar esa imagen y volver a comprobar la salud.
 4. Las migraciones y los cambios de permisos de producción requieren autorización expresa. No ejecutes pruebas, importaciones ni datos de ejemplo en producción.
 
+## Manuales y carpeta de referencia
+
+En cada cambio, actualiza los manuales, la identidad y las instrucciones de operación que correspondan dentro de `docs/INVEX`. Registra qué se probó y qué requiere verificación con una cuenta autorizada.
+
+Después de publicar y verificar Invex, usa el repositorio actualizado a `origin/main` para sincronizar la carpeta de referencia. Desde la raíz, sustituye la etiqueta por la imagen publicada.
+
+```sh
+node apps/invex/scripts/sync-reference.mjs "/ruta/a/09 INVEX" kr-invex:ETIQUETA --dry-run
+node apps/invex/scripts/sync-reference.mjs "/ruta/a/09 INVEX" kr-invex:ETIQUETA
+```
+
+La sincronización comprueba la correspondencia entre la imagen y el código publicado, actualiza `VERSION.md` y conserva en `_archivo-anterior` las copias locales que difieran del repositorio. Solo copia archivos versionados de Invex y excluye secretos.
+
 ## Respaldo
 
 Define una política de respaldo y restauración para PostgreSQL y para los objetos privados de R2. Conserva los metadatos y las referencias de los archivos junto con el respaldo correspondiente. Verifica la restauración en un entorno aislado y restringe el acceso a los respaldos. Los secretos se recuperan mediante el mecanismo seguro de infraestructura.
