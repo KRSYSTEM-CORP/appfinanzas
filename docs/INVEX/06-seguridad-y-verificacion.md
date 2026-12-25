@@ -5,6 +5,8 @@ Invex protege cada empresa mediante sesiones propias, permisos comprobados en el
 ## Controles implementados
 
 - Las contraseñas se verifican con scrypt y límites de trabajo. El inicio de sesión y la verificación de códigos tienen límites de intentos compartidos entre instancias.
+- El código de registro queda vinculado al navegador que inició la solicitud mediante una cookie segura y un desafío firmado. Un código anterior o una solicitud reemplazada requieren reiniciar el registro.
+- Las sesiones de empresa y plataforma usan cookies exclusivas del host en producción, con atributos Secure y HttpOnly. Al introducir este cambio, las sesiones anteriores deben iniciar sesión de nuevo.
 - La verificación de Cloudflare comprueba el dominio y la acción esperados. El servidor valida el origen y limita el tamaño de las solicitudes de carga de facturas.
 - Las facturas se cargan primero a una ubicación temporal de R2. Se comprueban tamaño, tipo y firma básica del archivo antes de copiarlo a una ubicación que el navegador no puede sobrescribir con la URL de carga.
 - Las operaciones de almacén utilizan transacciones y controles de reintento para evitar duplicaciones. Las cantidades y los permisos se validan en el servidor.
@@ -22,5 +24,7 @@ Invex protege cada empresa mediante sesiones propias, permisos comprobados en el
 - Las direcciones temporales de R2 ya emitidas pueden seguir funcionando hasta su vencimiento de 180 segundos después de suspender una empresa.
 - La validación básica de formato no sustituye un análisis antivirus. Conviene incorporar análisis de archivos si se requiere esa protección adicional.
 - Ningún control garantiza seguridad absoluta. Programar revisión independiente y pruebas de penetración autorizadas, además de actualizaciones y monitoreo.
+- El cierre de sesión elimina la cookie del navegador. Un token firmado ya robado puede seguir siendo válido hasta su vencimiento si la cuenta y su versión de sesión continúan activas. La duración máxima es de 30 días para empresas y 12 horas para la plataforma. Evalúa revocación individual y autenticación multifactor para la administración de plataforma.
+- La política de contenido permite estilos y scripts en línea por compatibilidad con la interfaz actual. Conviene evaluar una política basada en nonces en una revisión independiente.
 
 Las pruebas locales se ejecutan con datos sintéticos. Las pruebas de R2 que no usan el servicio real no verifican la configuración efectiva del bucket de producción.

@@ -14,7 +14,7 @@ export function InvexWelcome() {
     <div className="invex-welcome-body">
       <section className="invex-welcome-hero">
         <div className="invex-welcome-copy">
-          <InvexLogo inverse />
+          <InvexLogo onDark />
           <h1>Inventario en movimiento.</h1>
           <div className="invex-welcome-actions">
             <Link href="/login" className="invex-welcome-primary">Iniciar sesión <ArrowRight size={17} /></Link>

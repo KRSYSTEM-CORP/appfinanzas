@@ -3,8 +3,10 @@ import { cache } from "react";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { withTenant } from "@/lib/tenant";
+import { invexLegacySessionCookieName, invexSessionCookieName, invexSessionCookieOptions } from "@/lib/session-cookie";
 
-export const SESSION_COOKIE_NAME = "invex_session";
+const production = process.env.NODE_ENV === "production";
+export const SESSION_COOKIE_NAME = invexSessionCookieName("tenant", production);
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 export type SessionPayload = {
@@ -112,18 +114,14 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp" | "tv
 
   const token = signSessionToken({ ...payload, tv: payload.tv ?? context.user.tokenVersion });
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  cookieStore.set(SESSION_COOKIE_NAME, token, invexSessionCookieOptions("tenant", production, SESSION_MAX_AGE_SECONDS));
+  if (production) cookieStore.set(invexLegacySessionCookieName("tenant"), "", invexSessionCookieOptions("tenant", production, 0));
 }
 
 export async function clearSessionCookie() {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE_NAME);
+  cookieStore.set(SESSION_COOKIE_NAME, "", invexSessionCookieOptions("tenant", production, 0));
+  if (production) cookieStore.set(invexLegacySessionCookieName("tenant"), "", invexSessionCookieOptions("tenant", production, 0));
 }
 
 export const getSession = cache(async (): Promise<InvexSession | null> => {

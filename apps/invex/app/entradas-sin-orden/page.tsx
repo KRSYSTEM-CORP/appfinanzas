@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { CreateManualReceiptForm } from "@/components/create-manual-receipt-form";
+import { PageNavigation } from "@/components/page-navigation";
 import { requireInvexAdmin } from "@/lib/guards";
+import { pageWindow } from "@/lib/pagination";
 import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +19,12 @@ export default async function ManualReceiptsPage({ searchParams }: { searchParam
   const code = first(query.codigo).trim();
   const productId = first(query.producto);
   const data = await withActiveTenant(session, async (tx) => {
+    const scope = { companyId: session.companyId, branchId };
+    const count = await tx.invexManualReceipt.count({ where: scope });
+    const pagination = pageWindow(query.pagina, count, 25);
     const [warehouses, receipts, selected] = await Promise.all([
       tx.invexWarehouse.findMany({ where: { companyId: session.companyId, branchId, isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
-      tx.invexManualReceipt.findMany({ where: { companyId: session.companyId, branchId }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, reference: true, kind: true, reason: true, status: true, createdAt: true, confirmedAt: true } }),
+      tx.invexManualReceipt.findMany({ where: scope, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: pagination.skip, take: pagination.take, select: { id: true, reference: true, kind: true, reason: true, status: true, createdAt: true, confirmedAt: true } }),
       code.length >= 3 && code.length <= 128 && productId.length <= 100 && productId
         ? (async () => {
             const barcode = await tx.invexProductBarcode.findFirst({ where: { companyId: session.companyId, branchId, productId, barcode: code, isActive: true }, select: { productId: true } });
@@ -27,7 +32,7 @@ export default async function ManualReceiptsPage({ searchParams }: { searchParam
           })()
         : Promise.resolve(null),
     ]);
-    return { warehouses, receipts, selected };
+    return { warehouses, receipts, selected, pagination };
   });
   return <AppShell session={session} active="/recepciones">
     <Link href="/recepciones" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-brand"><ArrowLeft className="size-3.5" />Entradas</Link>
@@ -41,6 +46,7 @@ export default async function ManualReceiptsPage({ searchParams }: { searchParam
           <div className="min-w-0"><p className="text-xs font-semibold">{receipt.kind === "INITIAL" ? "Inventario inicial" : "Otra entrada"} · {date(receipt.confirmedAt ?? receipt.createdAt)}</p><p className="mt-1 truncate text-[11px] text-ink-muted">{receipt.reason}</p></div>
           <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium ${receipt.status === "CONFIRMED" ? "bg-green/10 text-green" : "bg-amber/10 text-amber"}`}>{receipt.status === "CONFIRMED" ? "Confirmada" : receipt.status === "CANCELLED" ? "Cancelada" : "Borrador"}</span>
         </Link>)}</div>}
+      <PageNavigation base="/entradas-sin-orden" params={{ codigo: code, producto: productId }} page={data.pagination.page} pages={data.pagination.pages} label="Páginas de entradas sin orden" />
     </section>
   </AppShell>;
 }

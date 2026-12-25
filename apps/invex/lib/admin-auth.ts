@@ -4,8 +4,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withPlatformAdmin } from "@/lib/db-context";
+import { invexLegacySessionCookieName, invexSessionCookieName, invexSessionCookieOptions } from "@/lib/session-cookie";
 
-const ADMIN_COOKIE_NAME = "invex_platform_admin_session";
+const production = process.env.NODE_ENV === "production";
+const ADMIN_COOKIE_NAME = invexSessionCookieName("platform", production);
 const ADMIN_SESSION_SECONDS = 60 * 60 * 12;
 
 type AdminPayload = { adminId: string; exp: number };
@@ -48,18 +50,14 @@ export async function setInvexPlatformAdminCookie(adminId: string): Promise<void
   }));
   if (!admin) throw new Error("La cuenta administradora no está disponible.");
   const cookieStore = await cookies();
-  cookieStore.set(ADMIN_COOKIE_NAME, signPayload(admin.id), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    maxAge: ADMIN_SESSION_SECONDS,
-  });
+  cookieStore.set(ADMIN_COOKIE_NAME, signPayload(admin.id), invexSessionCookieOptions("platform", production, ADMIN_SESSION_SECONDS));
+  if (production) cookieStore.set(invexLegacySessionCookieName("platform"), "", invexSessionCookieOptions("platform", production, 0));
 }
 
 export async function clearInvexPlatformAdminCookie(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(ADMIN_COOKIE_NAME);
+  cookieStore.set(ADMIN_COOKIE_NAME, "", invexSessionCookieOptions("platform", production, 0));
+  if (production) cookieStore.set(invexLegacySessionCookieName("platform"), "", invexSessionCookieOptions("platform", production, 0));
 }
 
 export const getInvexPlatformAdmin = cache(async (): Promise<InvexPlatformAdmin | null> => {

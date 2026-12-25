@@ -1,35 +1,21 @@
 # Archivos de identidad
 
-- `invex-logotipo.svg` y `invex-logotipo.png` · versión principal para fondos claros.
-- `invex-logotipo-inverso.svg` y `invex-logotipo-inverso.png` · versión blanca para fondos oscuros.
-- `invex-logotipo-original.png` · archivo gráfico anterior conservado como referencia.
+## Logotipo
 
-Los SVG contienen trazados vectoriales. Los PNG tienen fondo transparente. Mantén la proporción al utilizarlos.
+- [invex-logotipo.svg](invex-logotipo.svg) y [invex-logotipo.png](invex-logotipo.png) · versión principal para fondos claros.
+- [invex-logotipo-inverso.svg](invex-logotipo-inverso.svg) y [invex-logotipo-inverso.png](invex-logotipo-inverso.png) · versión blanca para fondos oscuros.
+- [invex-logotipo-original.png](invex-logotipo-original.png) · archivo gráfico original conservado como referencia.
+
+La versión principal conserva INV en negro azulado `#0e1c2b` y EX en azul `#003bc1`. Los SVG contienen trazados vectoriales y los PNG de logotipo tienen fondo transparente. Mantén la proporción al utilizarlos.
 
 ## Iconos y vista previa
 
-- `invex-icon.svg` y sus PNG · variante con esquinas redondeadas.
-- `invex-maskable.svg` y sus PNG · variante adaptable anterior.
-- `invex-apple-icon.png` · acceso desde dispositivos Apple.
-- `invex-favicon.ico` · icono del navegador.
-- `invex-share.svg` y `invex-share.png` · vista previa para compartir enlaces.
+- [invex-pwa-blue-v1.svg](invex-pwa-blue-v1.svg) · fuente del icono de instalación.
+- [192 px](invex-pwa-blue-v1-192.png) y [512 px](invex-pwa-blue-v1-512.png) · iconos PWA completos sobre fondo blanco.
+- [invex-apple-icon.png](invex-apple-icon.png) · acceso desde dispositivos Apple.
+- [invex-favicon.ico](invex-favicon.ico) · icono del navegador.
+- [invex-share.svg](invex-share.svg) y [invex-share-v3.png](invex-share-v3.png) · vista previa al compartir enlaces.
 
-Los recursos publicados se mantienen en `apps/invex/public/brand` y `apps/invex/app`.
+El logotipo se mantiene dentro del círculo seguro de recorte. Los recursos publicados están en `apps/invex/public/brand` y `apps/invex/app`. Los archivos con nombres anteriores se conservan para enlaces existentes.
 
-Los iconos de instalación mantienen el logotipo centrado con margen de seguridad para recortes circulares y redondeados. En dispositivos que ya tenían Invex instalado puede ser necesario quitar el acceso y volver a instalarlo para actualizar el icono guardado.
-
-- [Icono adaptable de 192 px](invex-maskable-192.png)
-
-## Icono instalado
-
-El icono muestra el logotipo completo INVEX en blanco sobre el fondo violeta
-de la marca. La marca permanece centrada dentro del círculo seguro para
-recortes de iOS, Android y aplicaciones instaladas en escritorio.
-
-- [Fuente vectorial](invex-pwa.svg)
-- [192 px](invex-pwa-192.png) y [512 px](invex-pwa-512.png)
-- `invex-apple-icon.png` · icono de inicio para Apple.
-
-Los archivos anteriores se conservan como referencia. Si el sistema operativo
-mantiene una miniatura antigua, elimina el acceso instalado y vuelve a instalar
-Invex desde el navegador.
+Si un acceso instalado conserva el icono anterior, elimina el acceso y vuelve a instalar Invex desde el navegador.

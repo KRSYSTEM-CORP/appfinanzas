@@ -4,7 +4,7 @@
 
 1. Abre [Invex](https://invex.krsystem-corp.com) y selecciona **Registrar empresa**.
 2. Completa los datos de la empresa y del responsable, el correo, teléfono y contraseña. Acepta las condiciones y completa la verificación solicitada.
-3. Revisa el correo e introduce el código de seis dígitos. El código vence a los 10 minutos y permite hasta cinco intentos. Si vence, solicita otro cuando la pantalla lo permita.
+3. Revisa el correo e introduce el código de seis dígitos en el mismo navegador donde comenzaste el registro. El código vence a los 10 minutos y permite hasta cinco intentos. Si vence, solicita otro cuando la pantalla lo permita. Si cambiaste de navegador o perdiste la sesión de registro, inicia el registro de nuevo.
 4. La solicitud queda pendiente de aprobación por KR System. Una vez aprobada, vuelve a **Iniciar sesión** con el correo y la contraseña de Invex.
 
 Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recibir el código, revisa la carpeta de correo no deseado y contacta a KR System. Nunca compartas códigos ni contraseñas.
@@ -17,12 +17,15 @@ Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recib
 
 Si un acceso instalado conserva el icono anterior, elimínalo de la pantalla de inicio y vuelve a instalar Invex.
 
+La identidad de instalación utiliza el logotipo completo INVEX en negro azulado y azul sobre fondo blanco. Tras una actualización de seguridad de las sesiones, inicia sesión de nuevo una vez. Si tenías un registro pendiente de verificar antes de la actualización, vuelve a iniciarlo en el mismo navegador.
+
 La opción depende del navegador y del dispositivo. La instalación crea un acceso a Invex con su icono. Se necesita conexión para consultar o guardar movimientos.
 
 ## Inicio y almacén
 
 - En **Inicio** consulta los indicadores disponibles para tu perfil y el período de actividad.
 - En **Almacén** consulta productos, cantidades y ubicaciones. Busca por nombre o código y usa el filtro de stock bajo cuando corresponda.
+- Si una lista tiene varias páginas, usa **Anterior** y **Siguiente** para consultar registros más antiguos. Los filtros de búsqueda se conservan al cambiar de página.
 - Los módulos visibles dependen del rol asignado por el administrador de la empresa. Si falta uno, solicita la revisión de permisos.
 
 ## Órdenes de compra y entradas
