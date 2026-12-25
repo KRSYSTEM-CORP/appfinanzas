@@ -21,13 +21,17 @@ test("sincroniza solo archivos de Invex y conserva cambios locales", () => {
     git("config", "user.name", "Invex test");
     const file = path.join(repo, "apps/invex/demo.txt");
     writeFileSync(file, "antes");
+    writeFileSync(path.join(repo, "apps/invex/retirado.txt"), "anterior");
     writeFileSync(path.join(repo, "apps/invex/.env.secret"), "no copiar");
     git("add", ".");
     git("commit", "-m", "base");
     const old = git("rev-parse", "HEAD");
     writeFileSync(path.join(destination, "VERSION.md"), "Commit publicado: " + old + "\n");
     writeFileSync(path.join(destination, "apps/invex/demo.txt"), "cambio local");
+    writeFileSync(path.join(destination, "apps/invex/retirado.txt"), "anterior");
     writeFileSync(file, "después");
+    rmSync(path.join(repo, "apps/invex/retirado.txt"));
+    writeFileSync(path.join(repo, "apps/invex/nuevo.txt"), "nuevo");
     writeFileSync(path.join(repo, "apps/invex/.env.secret"), "otro secreto");
     git("add", ".");
     git("commit", "-m", "cambio");
@@ -38,6 +42,9 @@ test("sincroniza solo archivos de Invex y conserva cambios locales", () => {
     assert.equal(readFileSync(path.join(destination, "apps/invex/demo.txt"), "utf8"), "cambio local");
     run();
     assert.equal(readFileSync(path.join(destination, "apps/invex/demo.txt"), "utf8"), "después");
+    assert.equal(readFileSync(path.join(destination, "apps/invex/nuevo.txt"), "utf8"), "nuevo");
+    assert.equal(existsSync(path.join(destination, "apps/invex/retirado.txt")), false);
+    assert.equal(readFileSync(path.join(destination, "_archivo-anterior", "sincronizacion-" + head.slice(0, 12), "apps/invex/retirado.txt"), "utf8"), "anterior");
     assert.equal(readFileSync(path.join(destination, "_archivo-anterior", "sincronizacion-" + head.slice(0, 12), "apps/invex/demo.txt"), "utf8"), "cambio local");
     assert.equal(existsSync(path.join(destination, "apps/invex/.env.secret")), false);
     assert.match(readFileSync(path.join(destination, "VERSION.md"), "utf8"), new RegExp(head));
