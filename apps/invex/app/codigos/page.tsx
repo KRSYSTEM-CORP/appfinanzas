@@ -3,6 +3,8 @@ import { ArrowUpRight, Barcode, Clock3, PackageSearch, Search, ShieldCheck } fro
 import { AppShell } from "@/components/app-shell";
 import { BarcodeGenerator } from "@/components/barcode-generator";
 import { ProductCreateDialog } from "@/components/product-create-dialog";
+import { PageNavigation } from "@/components/page-navigation";
+import { pageWindow } from "@/lib/pagination";
 import { requireInvexBarcodeAccess } from "@/lib/guards";
 import { withActiveTenant } from "@/lib/tenant";
 
@@ -52,101 +54,109 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
 
   const branchId = session.branchId;
   const data = await withActiveTenant(session, async (tx) => {
-    const activeProducts = await tx.product.findMany({
-      where: {
-        companyId: session.companyId,
-        branchId,
-        isActive: true,
-        trackStock: true,
-        ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }] } : {}),
-      },
-      orderBy: { name: "asc" },
-      take: 500,
-      select: { id: true, name: true, sku: true, unit: true, isActive: true, trackStock: true },
-    });
-    const codeMatches = await tx.invexProductBarcode.findMany({
-      where: { companyId: session.companyId, branchId, ...(query ? { barcode: { contains: query, mode: "insensitive" as const } } : {}) },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: query ? 250 : 300,
-      select: { id: true, productId: true },
-    });
+    const scope = { companyId: session.companyId, branchId };
+    const productSelect = { id: true, name: true, sku: true, unit: true, isActive: true, trackStock: true } as const;
     const selectedProduct = productId ? await tx.product.findFirst({
-      where: { id: productId, companyId: session.companyId, branchId, isActive: true, trackStock: true },
-      select: { id: true, name: true, sku: true, unit: true, isActive: true, trackStock: true },
+      where: { ...scope, id: productId, isActive: true, trackStock: true }, select: productSelect,
+    }) : null;
+    const selectedBarcode = selectedProduct && requestedCode ? await tx.invexProductBarcode.findFirst({
+      where: { ...scope, productId: selectedProduct.id, barcode: requestedCode },
+      select: { barcode: true, packageLabel: true, unitFactor: true, isActive: true },
     }) : null;
 
-    const productIds = [...new Set([...activeProducts.map((product) => product.id), ...codeMatches.map((barcode) => barcode.productId), ...(selectedProduct ? [selectedProduct.id] : [])])];
-    const [products, barcodes, activeBarcodeRows] = await Promise.all([
-      productIds.length ? tx.product.findMany({
-        where: { companyId: session.companyId, branchId, id: { in: productIds } },
-        select: { id: true, name: true, sku: true, unit: true, isActive: true, trackStock: true },
-      }) : Promise.resolve([] as ProductInfo[]),
-      productIds.length ? tx.invexProductBarcode.findMany({
-        where: { companyId: session.companyId, branchId, productId: { in: productIds } },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 600,
-        select: { id: true, productId: true, barcode: true, packageLabel: true, unitFactor: true, isPrimary: true, isActive: true, createdAt: true },
-      }) : Promise.resolve([]),
-      activeProducts.length ? tx.invexProductBarcode.findMany({
-        where: { companyId: session.companyId, branchId, productId: { in: activeProducts.map((product) => product.id) }, isActive: true },
-        select: { productId: true },
-      }) : Promise.resolve([]),
+    // Join by the full tenant and branch key. Page IDs before fetching details
+    // so long histories do not silently disappear behind a fixed limit.
+    const barcodeFrom = tx.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count FROM "InvexProductBarcode" b
+      JOIN "Product" p ON p."id" = b."productId" AND p."companyId" = b."companyId" AND p."branchId" = b."branchId"
+      WHERE b."companyId" = ${session.companyId} AND b."branchId" = ${branchId}
+        AND (${query}::text = '' OR strpos(lower(b."barcode"), lower(${query}::text)) > 0
+          OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+    `;
+    const historyFrom = tx.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count FROM "InvexBarcodeScanEvent" e
+      LEFT JOIN "InvexProductBarcode" b ON b."id" = e."barcodeId" AND b."companyId" = e."companyId" AND b."branchId" = e."branchId"
+      LEFT JOIN "Product" p ON p."id" = b."productId" AND p."companyId" = e."companyId" AND p."branchId" = e."branchId"
+      WHERE e."companyId" = ${session.companyId} AND e."branchId" = ${branchId}
+        AND (${query}::text = '' OR strpos(lower(e."scannedCode"), lower(${query}::text)) > 0
+          OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+    `;
+    const noCodeFrom = tx.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count FROM "Product" p
+      WHERE p."companyId" = ${session.companyId} AND p."branchId" = ${branchId} AND p."isActive" AND p."trackStock"
+        AND (${query}::text = '' OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+        AND NOT EXISTS (SELECT 1 FROM "InvexProductBarcode" b WHERE b."companyId" = p."companyId"
+          AND b."branchId" = p."branchId" AND b."productId" = p."id" AND b."isActive")
+    `;
+    const assignWhere = { ...scope, isActive: true, trackStock: true,
+      ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }] } : {}) };
+    const [barcodeCount, historyCount, noCodeCount, assignCount] = await Promise.all([
+      barcodeFrom, historyFrom, requestedCode ? Promise.resolve([{ count: 0n }]) : noCodeFrom,
+      requestedCode && !productId ? tx.product.count({ where: assignWhere }) : Promise.resolve(0),
     ]);
+    const barcodePage = pageWindow(one(search.codigosPagina), Number(barcodeCount[0].count), 25);
+    const historyPage = pageWindow(one(search.historialPagina), Number(historyCount[0].count), 25);
+    const noCodePage = pageWindow(one(search.sinCodigoPagina), Number(noCodeCount[0].count), 25);
+    const assignPage = pageWindow(one(search.productosPagina), assignCount, 25);
+    const [barcodes, history, noCodeIds, activeProducts] = await Promise.all([
+      tx.$queryRaw<{ id: string }[]>`
+        SELECT b."id" FROM "InvexProductBarcode" b
+        JOIN "Product" p ON p."id" = b."productId" AND p."companyId" = b."companyId" AND p."branchId" = b."branchId"
+        WHERE b."companyId" = ${session.companyId} AND b."branchId" = ${branchId}
+          AND (${query}::text = '' OR strpos(lower(b."barcode"), lower(${query}::text)) > 0
+            OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+        ORDER BY b."createdAt" DESC, b."id" DESC LIMIT ${barcodePage.take} OFFSET ${barcodePage.skip}
+      `.then(async (ids) => ids.length ? tx.invexProductBarcode.findMany({
+        where: { ...scope, id: { in: ids.map((row) => row.id) } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, productId: true, barcode: true, packageLabel: true, unitFactor: true, isPrimary: true, isActive: true },
+      }) : []),
+      tx.$queryRaw<{ id: string }[]>`
+        SELECT e."id" FROM "InvexBarcodeScanEvent" e
+        LEFT JOIN "InvexProductBarcode" b ON b."id" = e."barcodeId" AND b."companyId" = e."companyId" AND b."branchId" = e."branchId"
+        LEFT JOIN "Product" p ON p."id" = b."productId" AND p."companyId" = e."companyId" AND p."branchId" = e."branchId"
+        WHERE e."companyId" = ${session.companyId} AND e."branchId" = ${branchId}
+          AND (${query}::text = '' OR strpos(lower(e."scannedCode"), lower(${query}::text)) > 0
+            OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+        ORDER BY e."scannedAt" DESC, e."id" DESC LIMIT ${historyPage.take} OFFSET ${historyPage.skip}
+      `.then(async (ids) => ids.length ? tx.invexBarcodeScanEvent.findMany({
+        where: { ...scope, id: { in: ids.map((row) => row.id) } }, orderBy: [{ scannedAt: "desc" }, { id: "desc" }],
+        select: { id: true, barcodeId: true, scannedCode: true, context: true, source: true, result: true, scannedById: true, scannedAt: true },
+      }) : []),
+      requestedCode ? Promise.resolve([]) : tx.$queryRaw<{ id: string }[]>`
+        SELECT p."id" FROM "Product" p
+        WHERE p."companyId" = ${session.companyId} AND p."branchId" = ${branchId} AND p."isActive" AND p."trackStock"
+          AND (${query}::text = '' OR strpos(lower(p."name"), lower(${query}::text)) > 0 OR strpos(lower(coalesce(p."sku", '')), lower(${query}::text)) > 0)
+          AND NOT EXISTS (SELECT 1 FROM "InvexProductBarcode" b WHERE b."companyId" = p."companyId"
+            AND b."branchId" = p."branchId" AND b."productId" = p."id" AND b."isActive")
+        ORDER BY p."name" ASC, p."id" ASC LIMIT ${noCodePage.take} OFFSET ${noCodePage.skip}
+      `,
+      requestedCode && !productId ? tx.product.findMany({ where: assignWhere, orderBy: [{ name: "asc" }, { id: "asc" }],
+        skip: assignPage.skip, take: assignPage.take, select: productSelect }) : Promise.resolve([] as ProductInfo[]),
+    ]);
+    const barcodeIds = [...new Set(history.map((event) => event.barcodeId).filter((id): id is string => Boolean(id)))];
+    const actorIds = [...new Set(history.map((event) => event.scannedById).filter((id): id is string => Boolean(id)))];
+    const [historyBarcodes, actors, withoutBarcode] = await Promise.all([
+      barcodeIds.length ? tx.invexProductBarcode.findMany({ where: { ...scope, id: { in: barcodeIds } }, select: { id: true, productId: true } }) : Promise.resolve([]),
+      actorIds.length ? tx.user.findMany({ where: { companyId: session.companyId, id: { in: actorIds } }, select: { id: true, firstName: true, lastName: true, email: true } }) : Promise.resolve([]),
+      noCodeIds.length ? tx.product.findMany({ where: { ...scope, id: { in: noCodeIds.map((row) => row.id) } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: productSelect }) : Promise.resolve([]),
+    ]);
+    const productIds = [...new Set([...barcodes.map((row) => row.productId), ...historyBarcodes.map((row) => row.productId)])];
+    const products = productIds.length ? await tx.product.findMany({ where: { ...scope, id: { in: productIds } }, select: productSelect }) : [];
     const productMap = new Map(products.map((product) => [product.id, product]));
-    const activeBarcodeProductIds = new Set(activeBarcodeRows.map((barcode) => barcode.productId));
-    const barcodeRows = barcodes
-      .filter((barcode) => !query || codeMatches.some((match) => match.id === barcode.id) || activeProducts.some((product) => product.id === barcode.productId))
-      .map((barcode) => ({ ...barcode, unitFactor: Number(barcode.unitFactor), product: productMap.get(barcode.productId) }))
-      .filter((barcode) => barcode.product)
-      .slice(0, 250);
-    const withoutBarcode = activeProducts.filter((product) => !activeBarcodeProductIds.has(product.id)).slice(0, 100);
-    const selectedBarcode = selectedProduct && requestedCode
-      ? barcodes.find((barcode) => barcode.productId === selectedProduct.id && barcode.barcode === requestedCode) ?? null
-      : null;
-
-    const barcodeIdsForSearch = barcodeRows.map((barcode) => barcode.id);
-    const history = await tx.invexBarcodeScanEvent.findMany({
-      where: {
-        companyId: session.companyId,
-        branchId,
-        ...(query ? {
-          OR: [
-            { scannedCode: { contains: query, mode: "insensitive" as const } },
-            ...(barcodeIdsForSearch.length ? [{ barcodeId: { in: barcodeIdsForSearch } }] : []),
-          ],
-        } : {}),
-      },
-      orderBy: [{ scannedAt: "desc" }, { id: "desc" }],
-      take: 50,
-      select: { id: true, barcodeId: true, scannedCode: true, context: true, source: true, result: true, scannedById: true, scannedAt: true },
-    });
-    const historyBarcodeIds = [...new Set(history.map((event) => event.barcodeId).filter((id): id is string => Boolean(id)))];
-    const historyActorIds = [...new Set(history.map((event) => event.scannedById).filter((id): id is string => Boolean(id)))];
-    const [historyBarcodes, actors] = await Promise.all([
-      historyBarcodeIds.length ? tx.invexProductBarcode.findMany({ where: { companyId: session.companyId, branchId, id: { in: historyBarcodeIds } }, select: { id: true, productId: true } }) : Promise.resolve([]),
-      historyActorIds.length ? tx.user.findMany({ where: { companyId: session.companyId, id: { in: historyActorIds } }, select: { id: true, firstName: true, lastName: true, email: true } }) : Promise.resolve([]),
-    ]);
-    const historyProductIds = [...new Set(historyBarcodes.map((barcode) => barcode.productId))];
-    const historyProducts = historyProductIds.length ? await tx.product.findMany({ where: { companyId: session.companyId, branchId, id: { in: historyProductIds } }, select: { id: true, name: true } }) : [];
-    const historyProductById = new Map(historyProducts.map((product) => [product.id, product.name]));
-    const historyProductByBarcodeId = new Map(historyBarcodes.map((barcode) => [barcode.id, historyProductById.get(barcode.productId) ?? null]));
+    const historyProductByBarcode = new Map(historyBarcodes.map((barcode) => [barcode.id, productMap.get(barcode.productId)?.name ?? null]));
     const actorById = new Map(actors.map((actor) => [actor.id, [actor.firstName, actor.lastName].filter(Boolean).join(" ") || actor.email]));
-    const historyRows = history.map((event) => ({
-      ...event,
-      productName: event.barcodeId ? historyProductByBarcodeId.get(event.barcodeId) ?? null : null,
-      actorName: event.scannedById ? actorById.get(event.scannedById) ?? "Usuario" : "Usuario eliminado",
-    }));
-
     return {
-      activeProducts,
-      withoutBarcode,
-      barcodeRows,
-      historyRows,
-      selectedProduct,
+      activeProducts, withoutBarcode, selectedProduct, barcodePage, historyPage, noCodePage, assignPage,
+      barcodeRows: barcodes.map((row) => ({ ...row, unitFactor: Number(row.unitFactor), product: productMap.get(row.productId) })),
+      historyRows: history.map((event) => ({ ...event, productName: event.barcodeId ? historyProductByBarcode.get(event.barcodeId) ?? null : null,
+        actorName: event.scannedById ? actorById.get(event.scannedById) ?? "Usuario" : "Usuario eliminado" })),
       selectedBarcode: selectedBarcode ? { code: selectedBarcode.barcode, packageLabel: selectedBarcode.packageLabel, unitFactor: Number(selectedBarcode.unitFactor), isActive: selectedBarcode.isActive } : null,
     };
   });
 
+  const pageParams = { q: query, codigo: requestedCode, producto: productId, returnTo: returnTo ?? undefined,
+    codigosPagina: String(data.barcodePage.page), historialPagina: String(data.historyPage.page),
+    sinCodigoPagina: String(data.noCodePage.page), productosPagina: String(data.assignPage.page) };
   const selectedProduct = data.selectedProduct;
   const initialCode = selectedProduct && !data.selectedBarcode ? requestedCode : "";
 
@@ -168,7 +178,7 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
           <form action="/codigos" className="mt-3 flex gap-2"><input type="hidden" name="codigo" value={requestedCode} />{returnTo && <input type="hidden" name="returnTo" value={returnTo} />}<input name="q" defaultValue={query} placeholder="Filtrar por producto o SKU" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-xs outline-none focus:border-brand" /><button className="h-10 shrink-0 rounded-xl bg-brand px-4 text-[10px] font-semibold text-white hover:bg-brand-deep">Buscar</button></form>
         </div>
         {data.activeProducts.length === 0 ? <p className="px-5 py-6 text-center text-xs text-ink-muted">No hay productos que coincidan. Prueba con otro nombre o SKU.</p> : <div className="divide-y divide-line">{data.activeProducts.slice(0, 50).map((product) => <article key={product.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{product.name}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{product.sku ? `SKU ${product.sku} · ` : ""}{product.unit}</p></div>{canManage ? <Link href={barcodeHref(product.id, requestedCode, returnTo)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white hover:bg-brand-deep"><Barcode className="size-3.5" />Asignar</Link> : <span className="text-[10px] text-ink-muted">Solo consulta</span>}</article>)}</div>}
-      </section>}
+      <PageNavigation base="/codigos" params={pageParams} queryKey="productosPagina" page={data.assignPage.page} pages={data.assignPage.pages} label="Páginas de productos para asignar" /></section>}
 
       <section className="invex-stagger mt-5 grid gap-3 sm:grid-cols-3">
         <Metric label="Códigos en esta vista" value={number(data.barcodeRows.length)} icon={<Barcode className="size-4" />} />
@@ -195,17 +205,17 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
           <div className="divide-y divide-line sm:hidden">{data.barcodeRows.map((row) => <article key={row.id} className="flex items-center justify-between gap-3 px-4 py-3.5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{row.product?.name}</p><p className="mt-1 truncate font-mono text-[11px] text-ink-muted">{row.barcode}</p><p className="mt-1 text-[10px] text-ink-muted">{row.packageLabel} · {number(row.unitFactor)} {row.product?.unit}{row.isPrimary ? " · Principal" : ""}</p></div><Link href={barcodeHref(row.productId, row.barcode, returnTo)} aria-label={`Ver etiqueta ${row.barcode}`} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line text-ink-muted hover:bg-surface-soft hover:text-brand"><ArrowUpRight className="size-4" /></Link></article>)}</div>
           <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[680px] text-left text-xs"><thead className="bg-surface-soft/60 text-[10px] font-semibold uppercase tracking-wide text-ink-muted"><tr><th className="px-5 py-3">Producto</th><th className="px-3 py-3">Código</th><th className="px-3 py-3">Presentación</th><th className="px-3 py-3">Estado</th><th className="px-5 py-3 text-right">Etiqueta</th></tr></thead><tbody className="divide-y divide-line">{data.barcodeRows.map((row) => <tr key={row.id} className="hover:bg-surface-soft/40"><td className="px-5 py-3.5"><span className="block font-semibold">{row.product?.name}</span><span className="mt-0.5 block text-[10px] text-ink-muted">{row.product?.sku ? `SKU ${row.product.sku}` : "Sin SKU"}</span></td><td className="px-3 py-3.5 font-mono text-ink-muted">{row.barcode}</td><td className="px-3 py-3.5 text-[10px] text-ink-muted">{row.packageLabel} · {number(row.unitFactor)} {row.product?.unit}</td><td className="px-3 py-3.5"><span className={`rounded-full px-2.5 py-1 text-[9px] font-medium ${row.isActive ? "bg-green/10 text-green" : "bg-surface-soft text-ink-muted"}`}>{row.isActive ? row.isPrimary ? "Principal" : "Activo" : "Inactivo"}</span></td><td className="px-5 py-3.5 text-right"><Link href={barcodeHref(row.productId, row.barcode, returnTo)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[10px] font-semibold text-brand hover:bg-brand/5"><ArrowUpRight className="size-3.5" />Imprimir</Link></td></tr>)}</tbody></table></div>
         </>}
-      </section>
+      <PageNavigation base="/codigos" params={pageParams} queryKey="codigosPagina" page={data.barcodePage.page} pages={data.barcodePage.pages} label="Páginas de códigos" /></section>
 
       {!requestedCode && <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Productos sin código activo</h2><p className="mt-1 text-[10px] text-ink-muted">Productos con control de existencias que todavía no tienen una etiqueta activa.</p></div><PackageSearch className="size-4 text-amber" /></div>
         {data.withoutBarcode.length === 0 ? <p className="px-5 py-8 text-center text-xs text-ink-muted">No hay productos activos sin código en esta búsqueda.</p> : <div className="divide-y divide-line">{data.withoutBarcode.map((product) => <article key={product.id} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{product.name}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{product.sku ? `SKU ${product.sku} · ` : ""}{product.unit}</p></div>{canManage ? <Link href={barcodeHref(product.id, requestedCode || undefined, returnTo)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-semibold text-white hover:bg-brand-deep"><Barcode className="size-3.5" />{requestedCode ? "Asignar código" : "Generar"}</Link> : <span className="shrink-0 text-[10px] text-ink-muted">Solo consulta</span>}</article>)}</div>}
-      </section>}
+      <PageNavigation base="/codigos" params={pageParams} queryKey="sinCodigoPagina" page={data.noCodePage.page} pages={data.noCodePage.pages} label="Páginas de productos sin código" /></section>}
 
       <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><div><h2 className="text-sm font-semibold">Historial de escaneos</h2><p className="mt-1 text-[10px] text-ink-muted">Últimas lecturas de esta sucursal.</p></div><Clock3 className="size-4 text-ink-muted" /></div>
         {data.historyRows.length === 0 ? <p className="px-5 py-8 text-center text-xs text-ink-muted">Todavía no hay escaneos para mostrar.</p> : <div className="divide-y divide-line">{data.historyRows.map((event) => <article key={event.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div className="min-w-0"><p className="truncate text-xs font-semibold">{event.productName ?? (event.result === "UNMATCHED" ? "Código sin coincidencia" : "Producto no activo")}</p><p className="mt-1 truncate font-mono text-[10px] text-ink-muted">{event.scannedCode}</p><p className="mt-1 text-[9px] text-ink-muted">{event.actorName} · {date(event.scannedAt)}</p></div><div className="flex shrink-0 items-center gap-1.5"><span className="rounded-full bg-surface-soft px-2.5 py-1 text-[9px] font-medium text-ink-muted">{event.context === "RECEIVING" ? "Entrada" : event.context === "DISPATCH" ? "Salida" : "Consulta"}</span><span className={`rounded-full px-2.5 py-1 text-[9px] font-medium ${event.result === "MATCHED" ? "bg-green/10 text-green" : "bg-amber/10 text-amber"}`}>{event.result === "MATCHED" ? "Coincidió" : event.result === "INACTIVE" ? "Inactivo" : "Sin coincidencia"}</span><span className="rounded-full border border-line px-2.5 py-1 text-[9px] text-ink-muted">{event.source === "CAMERA" ? "Cámara" : "Pistola"}</span></div></article>)}</div>}
-      </section>
+      <PageNavigation base="/codigos" params={pageParams} queryKey="historialPagina" page={data.historyPage.page} pages={data.historyPage.pages} label="Páginas de escaneos" /></section>
     </AppShell>
   );
 }

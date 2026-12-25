@@ -1,41 +1,55 @@
 import Link from "next/link";
 import { Boxes, Search, Truck, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { PageNavigation } from "@/components/page-navigation";
 import { requireInvexWarehouse } from "@/lib/guards";
+import { pageWindow, singleQuery } from "@/lib/pagination";
 import { withActiveTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
 const number = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
 
-export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string; filtro?: string }> }) {
+export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; filtro?: string | string[]; pagina?: string | string[] }> }) {
   const session = await requireInvexWarehouse();
-  const { q = "", filtro } = await searchParams;
+  const { q, filtro, pagina } = await searchParams;
   const lowOnly = filtro === "bajo";
-  const query = q.trim().slice(0, 100);
+  const query = singleQuery(q, 100)?.trim() ?? "";
   const branchId = session.branchId;
   const data = await withActiveTenant(session, async (tx) => {
-    if (!branchId) return { products: [], warehouses: [], locationCount: 0 };
+    if (!branchId) return { products: [], warehouses: [], locationCount: 0, total: 0, lowCount: 0, pagination: pageWindow(undefined, 0, 50) };
+    const scope = { companyId: session.companyId, branchId, isActive: true, trackStock: true };
+    const barcode = query ? await tx.invexProductBarcode.findFirst({
+      where: { companyId: session.companyId, branchId, barcode: query, isActive: true }, select: { productId: true },
+    }) : null;
+    const where = {
+      ...scope,
+      ...(lowOnly ? { stock: { lte: tx.product.fields.lowStockThreshold } } : {}),
+      ...(query ? { OR: [
+        { name: { contains: query, mode: "insensitive" as const } },
+        { sku: { contains: query, mode: "insensitive" as const } },
+        ...(barcode ? [{ id: barcode.productId }] : []),
+      ] } : {}),
+    };
+    const [count, total, lowCount] = await Promise.all([
+      tx.product.count({ where }),
+      tx.product.count({ where: scope }),
+      tx.product.count({ where: { ...scope, stock: { lte: tx.product.fields.lowStockThreshold } } }),
+    ]);
+    const pagination = pageWindow(pagina, count, 50);
     const products = await tx.product.findMany({
-      where: {
-        companyId: session.companyId,
-        branchId,
-        isActive: true,
-        trackStock: true,
-        ...(lowOnly ? { stock: { lte: tx.product.fields.lowStockThreshold } } : {}),
-        ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" as const } }, { sku: { contains: query, mode: "insensitive" as const } }] } : {}),
-      },
-      orderBy: { name: "asc" },
-      take: 300,
+      where,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip: pagination.skip, take: pagination.take,
       select: { id: true, name: true, sku: true, category: true, stock: true, lowStockThreshold: true, unit: true },
     });
     const ids = products.map((product) => product.id);
     const [levels, warehouses] = await Promise.all([
-      tx.invexInventoryLevel.findMany({
-        where: { companyId: session.companyId, branchId, ...(ids.length ? { productId: { in: ids } } : {}) },
+      ids.length ? tx.invexInventoryLevel.findMany({
+        where: { companyId: session.companyId, branchId, productId: { in: ids } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { productId: true, warehouseId: true, locationId: true, quantity: true },
-      }),
+      }) : Promise.resolve([]),
       tx.invexWarehouse.findMany({
         where: { companyId: session.companyId, branchId, isActive: true },
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
@@ -60,9 +74,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         })),
       };
     });
-    return { products: productRows, warehouses, locationCount: locations.length };
+    return { products: productRows, warehouses, locationCount: locations.length, total, lowCount, pagination };
   });
-  const lowCount = data.products.filter((product) => product.stock <= product.lowStockThreshold).length;
 
   return (
     <AppShell session={session} active="/inventario">
@@ -72,8 +85,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       </section>
 
       <section className="invex-stagger mt-6 grid gap-3 sm:grid-cols-3">
-        <Metric label="Productos en almacén" value={number(data.products.length)} tone="brand" />
-        <Metric label="Por debajo del mínimo" value={number(lowCount)} tone="amber" />
+        <Metric label="Productos en almacén" value={number(data.total)} tone="brand" />
+        <Metric label="Por debajo del mínimo" value={number(data.lowCount)} tone="amber" />
         <Metric label="Ubicaciones activas" value={number(data.locationCount)} tone="green" />
       </section>
 
@@ -96,6 +109,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <div className="divide-y divide-line sm:hidden">{data.products.map((product) => <article key={product.id} className="px-4 py-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{product.name}</h3><p className="mt-1 truncate text-[11px] text-ink-muted">{product.sku ?? "Sin código"}{product.category ? ` · ${product.category}` : ""}</p></div><Badge low={product.stock <= product.lowStockThreshold} /></div><p className="tabular mt-3 text-lg font-semibold">{number(product.stock)} <span className="text-xs font-normal text-ink-muted">{product.unit}</span></p><p className="mt-1 text-[10px] text-ink-muted">Mínimo: {number(product.lowStockThreshold)} {product.unit}</p>{product.levels.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{product.levels.map((level, index) => <span key={`${level.warehouseId}-${index}`} className="rounded-lg bg-surface-soft px-2 py-1 text-[10px] text-ink-muted">{level.warehouseName} / {level.locationCode}: <strong className="text-ink">{number(level.quantity)}</strong></span>)}</div>}</article>)}</div>
           <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[720px] text-left text-xs"><thead className="bg-surface-soft/60 text-[10px] font-semibold uppercase tracking-wide text-ink-muted"><tr><th className="px-5 py-3">Producto</th><th className="px-3 py-3">Código</th><th className="px-3 py-3">Almacenes y ubicaciones</th><th className="px-3 py-3 text-right">Existencia</th><th className="px-5 py-3 text-right">Estado</th></tr></thead><tbody className="divide-y divide-line">{data.products.map((product) => <tr key={product.id} className="hover:bg-surface-soft/40"><td className="px-5 py-3.5"><span className="block font-semibold">{product.name}</span><span className="mt-0.5 block text-[10px] text-ink-muted">{product.category ?? product.unit}</span></td><td className="px-3 py-3.5 font-mono text-ink-muted">{product.sku ?? "—"}</td><td className="px-3 py-3.5 text-[10px] text-ink-muted">{product.levels.length ? product.levels.map((level) => `${level.warehouseName} / ${level.locationCode}: ${number(level.quantity)}`).join(" · ") : "Sin desglose por ubicación"}</td><td className="tabular px-3 py-3.5 text-right font-semibold">{number(product.stock)} <span className="font-normal text-ink-muted">{product.unit}</span></td><td className="px-5 py-3.5 text-right"><Badge low={product.stock <= product.lowStockThreshold} /></td></tr>)}</tbody></table></div>
         </>}
+        <PageNavigation base="/inventario" params={{ q: query, filtro: lowOnly ? "bajo" : undefined }} page={data.pagination.page} pages={data.pagination.pages} label="Páginas de existencias" />
       </section>
       <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[10px] text-ink-muted"><TriangleAlert className="size-3.5" />Los saldos por ubicación se actualizan al confirmar entradas y salidas.</p>
     </AppShell>
