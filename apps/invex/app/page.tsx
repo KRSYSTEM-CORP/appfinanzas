@@ -12,7 +12,7 @@ import { withActiveTenant } from "@/lib/tenant";
 export const dynamic = "force-dynamic";
 const number = (n: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(n);
 const date = (d: Date) => new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeZone: "America/Caracas" }).format(d);
-const tones = ["#433ddd", "#0f9d9a", "#a5a2fa", "#ff9f0a"];
+const tones = ["#003bc1", "#0f9d9a", "#7298ed", "#ff9f0a"];
 
 type Params = { periodo?: string; desde?: string; hasta?: string };
 
@@ -52,11 +52,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const actions = [
     ...(session.canManagePurchases ? [
       { href: "/recepciones", label: "Entrada", Icon: ArrowDownToLine, tone: "#0f9d9a" },
-      { href: "/ordenes", label: "Órdenes", Icon: ClipboardList, tone: "#7950d7" },
+      { href: "/ordenes", label: "Órdenes", Icon: ClipboardList, tone: "#3868ce" },
     ] : []),
-    ...(session.canManageWarehouse ? [{ href: "/salidas", label: "Salida", Icon: ArrowUpFromLine, tone: "#d6407f" }] : []),
+    ...(session.canManageWarehouse ? [{ href: "/salidas", label: "Salida", Icon: ArrowUpFromLine, tone: "#bd3347" }] : []),
     ...(session.canManageWarehouse || session.canManagePurchases || session.canManageBarcodes
-      ? [{ href: "/codigos", label: "Códigos", Icon: Barcode, tone: "#433ddd" }] : []),
+      ? [{ href: "/codigos", label: "Códigos", Icon: Barcode, tone: "#003bc1" }] : []),
   ];
   const distribution = data?.levels.map((level) => ({
     name: data.warehouses.find((w) => w.id === level.warehouseId)?.name ?? "Almacén",

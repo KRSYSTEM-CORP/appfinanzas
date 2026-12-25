@@ -3,7 +3,7 @@ import { InvexLogo } from "@/components/invex-logo";
 
 export function AuthVisual() {
   return <aside className="invex-auth-art">
-    <InvexLogo inverse />
+    <InvexLogo onDark />
     <div>
       <h2>Inventario en movimiento.</h2>
       <div className="invex-auth-visual" aria-hidden="true">

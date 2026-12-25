@@ -1,8 +1,9 @@
-export function InvexLogo({ compact = false, inverse = false }: { compact?: boolean; inverse?: boolean }) {
+import Image from "next/image";
+
+export function InvexLogo({ compact = false, onDark = false }: { compact?: boolean; onDark?: boolean }) {
   return (
-    <span aria-label="INVEX" className={`inline-flex min-w-0 items-center font-sans leading-none tracking-[-0.075em] ${compact ? "text-[1.2rem]" : "text-[1.55rem]"}`} role="img">
-      <span aria-hidden="true" className={`font-bold ${inverse ? "text-surface" : "text-ink"}`}>INV</span>
-      <span aria-hidden="true" className={`font-extrabold ${inverse ? "text-surface" : "text-brand"}`}>EX</span>
+    <span aria-label="INVEX" className={`invex-logo inline-flex min-w-0 items-center${onDark ? " invex-logo-on-dark" : ""}`} role="img">
+      <Image alt="" src="/brand/invex-logotipo.svg" width={compact ? 92 : 118} height={compact ? 31 : 40} className="block h-auto" unoptimized />
     </span>
   );
 }

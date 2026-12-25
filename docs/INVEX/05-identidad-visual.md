@@ -2,28 +2,25 @@
 
 ## Logotipo
 
-El nombre se escribe INVEX en mayúsculas. La interfaz utiliza un logotipo tipográfico compacto, con INV en tinta y EX en el color de marca. En superficies oscuras puede usarse una variante clara.
+INVEX utiliza un logotipo tipográfico completo. Las letras INV usan tinta negro azulado `#0e1c2b` y EX usa azul corporativo `#003bc1`. Estos tonos se obtuvieron del archivo gráfico original y se conservaron en los trazados vectoriales.
 
 - [Logotipo principal · SVG](identidad/invex-logotipo.svg) y [PNG transparente](identidad/invex-logotipo.png)
 - [Logotipo inverso · SVG](identidad/invex-logotipo-inverso.svg) y [PNG transparente](identidad/invex-logotipo-inverso.png)
 - [Logotipo original conservado · PNG](identidad/invex-logotipo-original.png)
-- [Componente del logotipo de la aplicación](../../apps/invex/components/invex-logo.tsx)
 - [Guía de marca](../INVEX-BRAND-GUIDELINES.md)
-
-Mantén la proporción del logotipo, deja espacio libre a su alrededor y comprueba el contraste. Evita deformaciones, sombras y contornos.
 
 ## Color y tipografía
 
-La aplicación utiliza la tipografía nativa del sistema. El color principal actual es violeta `#433ddd`. Los colores de superficies, texto y estados se definen en [la hoja de estilos](../../apps/invex/app/globals.css).
+El azul principal es `#003bc1` y la tinta del logotipo es `#0e1c2b`. La interfaz usa estos colores en las acciones y el logotipo, con superficies claras y tonos azules de apoyo. Los estados conservan colores semánticos propios. Los tokens de superficies, texto y modo oscuro están en [la hoja de estilos](../../apps/invex/app/globals.css).
 
-## Iconos
+La aplicación utiliza la tipografía nativa del sistema. En superficies oscuras se conserva el logotipo original sobre una superficie blanca para asegurar su lectura.
 
-Los iconos de instalación y de vista previa del enlace se adaptan a los tamaños que solicitan los dispositivos. Consulta los archivos de marca de esta carpeta y su correspondencia con los recursos públicos de la aplicación. Los sistemas operativos y servicios de mensajería pueden conservar temporalmente versiones anteriores en caché.
+## Iconos y enlaces
 
-Para instalación y enlaces compartidos, la carpeta [identidad](identidad/README.md) incluye iconos de navegador, Apple y PWA, además de la imagen de vista previa. El icono mantiene el nombre INVEX sobre el fondo de marca.
+La PWA usa el logotipo completo INVEX en negro y azul sobre fondo blanco. El diseño ocupa el área segura de recorte de Android e iOS. El manifiesto y el acceso de Apple apuntan a archivos nuevos para evitar reutilizar iconos anteriores.
 
-El icono de instalación utiliza la V tipográfica del logotipo, centrada sobre
-un fondo violeta de sangrado completo. El logotipo INVEX completo se mantiene
-en la interfaz. El manifiesto publica archivos nuevos para evitar reutilizar
-miniaturas anteriores. Si un acceso instalado mantiene el icono antiguo, puede
-ser necesario quitarlo y volver a instalar la aplicación.
+- [Icono de 512 px](identidad/invex-pwa-blue-v1-512.png)
+- [Icono de 192 px](identidad/invex-pwa-blue-v1-192.png)
+- [Archivos de identidad y vista previa](identidad/README.md)
+
+Si el teléfono conserva una miniatura instalada anteriormente, elimina el acceso y vuelve a agregar Invex desde el navegador. Las aplicaciones de mensajería también pueden mantener una vista previa antigua en caché.
