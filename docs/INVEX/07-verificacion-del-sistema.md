@@ -36,6 +36,8 @@ Las pruebas de escritura se realizaron con PostgreSQL 17 y empresas sintéticas.
 
 La cámara física, la pistola de códigos, la impresora, los correos reales y la carga real en R2 requieren comprobaciones con los dispositivos y servicios correspondientes.
 
+Consulta el [detalle de las pruebas funcionales](QA-FUNCIONAL.md).
+
 ## Límites de la verificación
 
 - La validación del icono incluye los archivos publicados y sus tamaños. La apariencia final depende del sistema operativo y su caché. No se ha comprobado físicamente un teléfono.
