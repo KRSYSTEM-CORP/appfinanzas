@@ -42,7 +42,7 @@ node apps/invex/scripts/sync-reference.mjs "/ruta/a/09 INVEX" kr-invex:ETIQUETA 
 node apps/invex/scripts/sync-reference.mjs "/ruta/a/09 INVEX" kr-invex:ETIQUETA
 ```
 
-La sincronización comprueba la correspondencia entre la imagen y el código publicado, actualiza `VERSION.md` y conserva en `_archivo-anterior` las copias locales que difieran del repositorio. Solo copia archivos versionados de Invex y excluye secretos.
+La sincronización comprueba la correspondencia entre la imagen y el código publicado, actualiza `VERSION.md` y conserva en `_archivo-anterior` las copias locales que difieran del repositorio y los archivos retirados. Solo copia archivos versionados de Invex y excluye secretos.
 
 ## Respaldo
 

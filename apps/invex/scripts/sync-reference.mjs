@@ -37,7 +37,10 @@ const allowed = (name) =>
   !/\.(pem|key|p12|pfx)$/i.test(name);
 const names = git("diff", "--no-renames", "--name-only", "-z", old, head).toString().split("\0").filter(allowed);
 const gitFile = (revision, name) => {
-  try { return git("show", revision + ":" + name); } catch { return null; }
+  // A missing file is expected for additions and removals. Other Git errors
+  // must stop the sync instead of being mistaken for a deletion.
+  if (!git("ls-tree", "-z", revision, "--", name).length) return null;
+  return git("show", revision + ":" + name);
 };
 function checkedPath(base, name) {
   const result = path.resolve(base, name);
