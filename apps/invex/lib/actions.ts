@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { cookies, headers } from "next/headers";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
 import { DUMMY_PASSWORD_HASH, hashPassword, PasswordCapacityError, verifyPassword } from "@/lib/password";
@@ -14,6 +14,7 @@ import { clearInvexPlatformAdminCookie, requireInvexPlatformAdmin, setInvexPlatf
 import { withAuthPlatformAdmin, withAuthUser, withPlatformAdmin, withSignupContext } from "@/lib/db-context";
 import { withActiveTenant, withExclusiveTenant, withTenant } from "@/lib/tenant";
 import { createSignupOwner } from "@/lib/signup-owner";
+import { createSignupChallenge, matchesSignupCode, signupChallengeNonce, signupCodeHash } from "@/lib/signup-challenge";
 import { recordInvexApprovalAudit } from "@/lib/approval-audit";
 import { parseCompanyContact } from "@/lib/company-contact";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
@@ -177,20 +178,25 @@ export async function createInvexProduct(formData: FormData): Promise<CreateInve
   }
 }
 
-function hashVerificationCode(id: string, code: string): string {
+const SIGNUP_CHALLENGE_COOKIE = process.env.NODE_ENV === "production"
+  ? "__Host-invex_signup_challenge" : "invex_signup_challenge";
+
+function signupSecret(): string {
   const secret = process.env.INVEX_AUTH_SECRET;
   if (!secret || secret.length < 32) throw new Error("INVEX_AUTH_SECRET debe tener al menos 32 caracteres.");
-  return createHmac("sha256", secret).update(`invex-signup:${id}:${code}`).digest("hex");
+  return secret;
 }
 
-function verificationCodeMatches(id: string, code: string, storedHash: string): boolean {
-  try {
-    const expected = Buffer.from(hashVerificationCode(id, code), "hex");
-    const received = Buffer.from(storedHash, "hex");
-    return expected.length === received.length && timingSafeEqual(expected, received);
-  } catch {
-    return false;
-  }
+async function setSignupChallengeCookie(value: string) {
+  const store = await cookies();
+  store.set(SIGNUP_CHALLENGE_COOKIE, value, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax",
+    path: "/", maxAge: 60 * 60,
+  });
+}
+
+async function getSignupChallengeCookie(): Promise<string | undefined> {
+  return (await cookies()).get(SIGNUP_CHALLENGE_COOKIE)?.value;
 }
 
 async function requestIp(): Promise<string> {
@@ -512,7 +518,7 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
   const previous = await withSignupContext({ email }, (tx) => tx.registrationRequest.findFirst({
     where: { email, status: "PENDING" },
     orderBy: { createdAt: "desc" },
-    select: { id: true, verifiedAt: true, companyId: true },
+    select: { id: true, verifiedAt: true, companyId: true, codeHash: true },
   }));
   if (previous?.verifiedAt) return { success: false, error: "Ya recibimos una solicitud de esta empresa. Espera la revisión de KR System." };
   if (previous?.companyId && previous.companyId !== claimCompany?.id) return { success: false, error: GENERIC_SIGNUP_ERROR };
@@ -520,6 +526,7 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
 
   const id = previous?.id ?? randomUUID();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const challenge = createSignupChallenge(id, code, signupSecret());
   const expiresAt = new Date(Date.now() + SIGNUP_CODE_TTL_MS);
   const resendAt = new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS);
   let passwordHash: string;
@@ -532,13 +539,14 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
 
   try {
     if (previous) {
-      await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.update({
-        where: { id },
-        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+      const updated = await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.updateMany({
+        where: { id, email, status: "PENDING", verifiedAt: null, codeHash: previous.codeHash },
+        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
+      if (updated.count !== 1) return { success: false, error: GENERIC_SIGNUP_ERROR };
     } else {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.create({
-        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: hashVerificationCode(id, code), expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
       }));
     }
   } catch (error) {
@@ -550,10 +558,12 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
 
   const sent = await sendInvexVerificationCode(email, code);
   if (!sent) return { success: false, error: "No pudimos enviar el código. Intenta de nuevo en unos minutos." };
+  await setSignupChallengeCookie(challenge.cookie);
   return { success: true, verificationId: id, email };
 }
 
 export async function confirmInvexSignupCode(verificationId: string, code: string): Promise<ActionResult> {
+  if (typeof verificationId !== "string" || typeof code !== "string") return { success: false, error: "El código venció o no es válido. Solicita uno nuevo." };
   const id = verificationId.trim();
   const normalizedCode = code.trim();
   if (!/^[\da-f-]{36}$/i.test(id) || !/^\d{6}$/.test(normalizedCode)) return { success: false, error: "El código venció o no es válido. Solicita uno nuevo." };
@@ -561,19 +571,21 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
   if (!await consumeAttempt("signup-verify-ip", await requestIp(), 60)) {
     return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
   }
+  const challengeCookie = await getSignupChallengeCookie();
   try {
     const result = await withSignupContext({ registrationId: id }, async (tx) => {
-      const initial = await tx.registrationRequest.findUnique({ where: { id }, select: { companyId: true } });
-      if (!initial) return { error: "El código venció o no es válido. Solicita uno nuevo." };
+      const initial = await tx.registrationRequest.findUnique({ where: { id }, select: { companyId: true, codeHash: true } });
+      const nonce = signupChallengeNonce(id, challengeCookie, initial?.codeHash ?? null, signupSecret());
+      if (!initial?.codeHash || !nonce) return { error: "La solicitud cambió o pertenece a otro navegador. Reinicia el registro." };
       if (initial.companyId) {
         // Match platform lifecycle lock order before touching the request or user.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${initial.companyId}::text, 0))`;
       }
-      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: initial.companyId, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: initial.companyId, codeHash: initial.codeHash, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
       if (claimed.count !== 1) return { error: "El código venció o no es válido. Solicita uno nuevo." };
 
       const request = await tx.registrationRequest.findUnique({ where: { id } });
-      if (!request || request.verifiedAt || request.status !== "PENDING" || !request.codeHash || !verificationCodeMatches(id, normalizedCode, request.codeHash)) {
+      if (!request || request.verifiedAt || request.status !== "PENDING" || !request.codeHash || !matchesSignupCode(id, nonce, normalizedCode, request.codeHash, signupSecret())) {
         return { error: "El código venció o no es válido. Solicita uno nuevo." };
       }
       if (request.companyId) {
@@ -642,6 +654,9 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
       return { companyId: company.id };
     });
     if ("error" in result) return { success: false, error: result.error };
+    (await cookies()).set(SIGNUP_CHALLENGE_COOKIE, "", {
+      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0,
+    });
     return { success: true };
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
@@ -654,12 +669,18 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
 }
 
 export async function resendInvexSignupCode(verificationId: string): Promise<ActionResult> {
+  if (typeof verificationId !== "string") return { success: false, error: "Esta verificación venció. Vuelve a empezar el registro." };
   const id = verificationId.trim();
   if (!/^[\da-f-]{36}$/i.test(id)) return { success: false, error: "Esta verificación venció. Vuelve a empezar el registro." };
   if (!await consumeAttempt("signup-resend-ip", await requestIp(), 30) || !await consumeAttempt("signup-resend", id, 10)) return { success: false, error: "Solicitaste demasiados códigos. Espera 15 minutos e intenta de nuevo." };
   const request = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.findUnique({ where: { id } }));
   if (!request || request.verifiedAt || request.status !== "PENDING") {
     return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };
+  }
+  const cookie = await getSignupChallengeCookie();
+  const nonce = signupChallengeNonce(id, cookie, request.codeHash, signupSecret());
+  if (!nonce || !request.codeHash) {
+    return { success: false, error: "La solicitud cambió o pertenece a otro navegador. Reinicia el registro." };
   }
   if (request.companyId) {
     const claimableUser = await withAuthUser(request.email, (tx) => tx.user.findUnique({
@@ -674,12 +695,13 @@ export async function resendInvexSignupCode(verificationId: string): Promise<Act
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const updated = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.updateMany({
-    where: { id, verifiedAt: null, status: "PENDING" },
-    data: { codeHash: hashVerificationCode(id, code), expiresAt: new Date(Date.now() + SIGNUP_CODE_TTL_MS), attempts: 0, resendAt: new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS) },
+    where: { id, codeHash: request.codeHash, verifiedAt: null, status: "PENDING", OR: [{ resendAt: null }, { resendAt: { lte: new Date() } }] },
+    data: { codeHash: signupCodeHash(id, nonce, code, signupSecret()), expiresAt: new Date(Date.now() + SIGNUP_CODE_TTL_MS), attempts: 0, resendAt: new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS) },
   }));
   if (updated.count !== 1) return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };
   const sent = await sendInvexVerificationCode(request.email, code);
   if (!sent) return { success: false, error: "No pudimos enviar el código. Intenta de nuevo en unos minutos." };
+  if (cookie) await setSignupChallengeCookie(cookie);
   return { success: true };
 }
 
