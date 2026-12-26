@@ -1,6 +1,7 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { assertInvexDatabaseIsolation } from "@/lib/database-isolation";
 
 const globalForInvex = globalThis as typeof globalThis & {
   invexPrisma?: PrismaClient;
@@ -10,6 +11,7 @@ const globalForInvex = globalThis as typeof globalThis & {
 };
 
 function createClient(connectionString: string, max: number): PrismaClient {
+  if (process.env.NODE_ENV === "production") assertInvexDatabaseIsolation(process.env);
   const adapter = new PrismaPg({
     connectionString,
     max,

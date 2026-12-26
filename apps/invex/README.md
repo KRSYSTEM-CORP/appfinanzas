@@ -10,14 +10,14 @@ The responsive interface supports desktop and phones. A USB/Bluetooth barcode gu
 - **Órdenes de compra:** purchase history by supplier, date, invoice and products. It does not record payments, accounts payable or accounting.
 - **Entradas:** scan and confirm received products and quantities against purchase orders. Stock changes only after confirmation.
 - **Salidas:** permitted users scan items and quantities; confirmation updates Invex stock and records the user.
-- **Códigos:** barcode lookup/history, internal Code128 generation and 50 × 30 mm printable labels.
+- **Códigos:** product catalog, editing and removal from the active catalog, barcode lookup/history, internal Code128 generation and 50 × 30 mm printable labels.
 - **Reportes:** purchase orders grouped by day, week, month, quarter or year, with date filters.
 
 ## Identity and tenant access
 
 `/registro` asks for company and owner details, password, consent and a Turnstile check. Invex sends a six-digit code that expires after ten minutes and allows five attempts. After email confirmation, the company and owner are created as pending. No warehouse or report route grants access before a platform administrator approves the request. The approval decision and reason are recorded in Invex.
 
-The initial platform admin is provisioned through the one-time bootstrap script using the current KR System superadmin email and a new Invex-only password. It does not copy or reuse KR POS credentials. See `docs/INVEX-DATABASE-BOOTSTRAP.md` for database roles and the safe bootstrap sequence.
+The initial platform admin is provisioned through the one-time bootstrap script with an email chosen for Invex and an Invex-only password. No account is linked to another application. An email already used elsewhere can be used independently. See `docs/INVEX-DATABASE-BOOTSTRAP.md` for database roles and the safe bootstrap sequence.
 
 Each company owns its users, roles, branches and products. The approved owner manages its users and permissions. Every operational query runs in `withTenant(companyId, ...)` and PostgreSQL RLS enforces the same tenant boundary.
 
@@ -35,7 +35,7 @@ See `.env.example`. The application uses four purpose-specific URLs into a dedic
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`: server-only credentials for private invoice objects.
 - `MIGRATION_DATABASE_URL`: used only for Prisma migrations; never put it in the runtime container environment.
 
-Never point any Invex URL at KR POS or the previous shared Invex database. Never reuse KR POS session or password secrets. Runtime secrets belong in `/opt/kr/invex/invex.env` on the server with mode `600`; they do not belong in source control.
+Production validates that all four runtime connections use distinct logins on the same dedicated kr_invex database over TLS. Never point any Invex URL at another application database. Never reuse KR POS session or password secrets. Runtime secrets belong in `/opt/kr/invex/invex.env` on the server with mode `600`; they do not belong in source control.
 
 ## Private invoices in R2
 

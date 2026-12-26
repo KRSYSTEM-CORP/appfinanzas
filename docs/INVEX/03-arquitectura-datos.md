@@ -2,7 +2,7 @@
 
 ## Separación
 
-Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Comparte el servidor de KR System, pero utiliza su propio contenedor, sesiones, cuentas, catálogo y base PostgreSQL. No sincroniza automáticamente sus productos ni existencias con KR POS.
+Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Comparte el servidor de KR System, pero utiliza su propio contenedor, sesiones, cuentas, catálogo y base PostgreSQL. No comparte cuentas, empresas, sucursales, productos ni existencias con otras aplicaciones. No dispone de inicio de sesión compartido ni sincronización de datos.
 
 | Componente | Responsabilidad |
 | --- | --- |
@@ -15,7 +15,7 @@ Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Compart
 ## Flujo de datos
 
 1. El registro valida el formulario y envía un código al correo.
-2. Al confirmar el código se crea la empresa y su responsable en estado pendiente, o se reclama una cuenta anterior elegible.
+2. Al confirmar el código se crea una empresa propia de Invex y su responsable en estado pendiente. Un correo usado en otra aplicación puede registrarse aquí con una contraseña independiente.
 3. El administrador de plataforma revisa la solicitud. La decisión y el registro de auditoría se guardan en una transacción.
 4. Los usuarios aprobados trabajan en su empresa y sucursal. Las órdenes forman el historial de compras. Las entradas y salidas confirmadas modifican las existencias.
 5. Los adjuntos se transfieren a R2 mediante enlaces de duración limitada y verificaciones de permisos.
@@ -26,7 +26,7 @@ Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Compart
 
 - Las operaciones de empresa establecen el contexto de empresa y PostgreSQL aplica políticas de aislamiento por fila.
 - La autenticación, el registro, las operaciones y la aprobación usan roles de base de datos distintos.
-- Las cuentas de plataforma y empresa tienen sesiones independientes. El acceso a módulos se valida en el servidor.
+- Las cuentas de plataforma y empresa se administran en Invex y tienen sesiones independientes de otras aplicaciones. El acceso a módulos se valida en el servidor.
 - Las operaciones autenticadas y las decisiones de suspensión o baja se coordinan mediante bloqueos de empresa en PostgreSQL. La sesión se comprueba de nuevo dentro de la operación.
 - Los registros de salidas confirmadas, sus líneas y sus movimientos quedan protegidos contra cambios y eliminaciones mediante controles de base de datos.
 - Las contraseñas y los códigos de verificación no deben guardarse en texto plano. Las credenciales de servicios se mantienen fuera del código y del navegador.
@@ -39,3 +39,7 @@ Invex es una aplicación Next.js independiente, ubicada en `apps/invex`. Compart
 - [Acciones de almacén](../../apps/invex/lib/warehouse-actions.ts)
 - [Contexto por empresa](../../apps/invex/lib/tenant.ts)
 - [Mapa de capacidades](../INVEX-SAAS-CAPABILITY-MAP.md)
+
+## Datos anteriores
+
+Los registros históricos importados antes de esta separación se conservan sin habilitar su reclamo para nuevos registros. Su procedencia y cualquier actividad asociada deben revisarse antes de decidir su archivo o eliminación. No se modifican bases de otras aplicaciones.

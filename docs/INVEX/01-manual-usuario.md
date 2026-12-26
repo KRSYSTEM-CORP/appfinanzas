@@ -3,11 +3,11 @@
 ## Primer acceso
 
 1. Abre [Invex](https://invex.krsystem-corp.com) y selecciona **Registrar empresa**.
-2. Completa los datos de la empresa y del responsable, el correo, teléfono y contraseña. Acepta las condiciones y completa la verificación solicitada.
+2. Completa los datos de la empresa y del responsable, el correo, teléfono y una contraseña propia de Invex. El correo puede coincidir con el que usas en otra aplicación. Acepta las condiciones y completa la verificación solicitada.
 3. Revisa el correo e introduce el código de seis dígitos en el mismo navegador donde comenzaste el registro. El código vence a los 10 minutos y permite hasta cinco intentos. Si vence, solicita otro cuando la pantalla lo permita. Si cambiaste de navegador o perdiste la sesión de registro, inicia el registro de nuevo.
 4. La solicitud queda pendiente de aprobación por KR System. Una vez aprobada, vuelve a **Iniciar sesión** con el correo y la contraseña de Invex.
 
-Si la empresa ya tenía acceso, utiliza el correo registrado. Si no puedes recibir el código, revisa la carpeta de correo no deseado y contacta a KR System. Nunca compartas códigos ni contraseñas.
+Si la empresa ya tenía acceso a Invex, utiliza el correo y la contraseña registrados en Invex. Si no puedes recibir el código, revisa la carpeta de correo no deseado y contacta a KR System. Nunca compartas códigos ni contraseñas.
 
 ## Instalar Invex
 
@@ -58,7 +58,7 @@ Si la conexión falla al confirmar, revisa el historial antes de repetir la oper
 
 - En teléfono, pulsa la opción de cámara y concede permiso al navegador. Invex necesita HTTPS para usarla.
 - Con una pistola USB o Bluetooth, enfoca el campo de lectura y escanea. El lector debe funcionar como teclado y enviar Enter.
-- En **Códigos**, busca por código o producto para consultar su asociación. En **Gestionar productos** puedes crear, editar o eliminar del catálogo productos con los permisos correspondientes. Eliminar conserva el historial y requiere stock cero y ausencia de documentos pendientes. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
+- En **Códigos**, busca por código o producto para consultar su asociación. Entra en **Códigos → Gestionar productos** para ver el catálogo. Usa la búsqueda y la paginación para localizar un producto. En su fila, selecciona **Editar** para cambiar el nombre y los demás datos disponibles, o **Eliminar** para retirarlo del catálogo activo. La eliminación conserva el historial y requiere stock cero y ausencia de documentos pendientes. Consulta los productos retirados en **Eliminados**. La vista **Todos** incluye ambos estados. Gerencia puede generar códigos internos y definir la presentación y las unidades por escaneo.
 - Para imprimir, abre la etiqueta del producto y utiliza la opción de impresión. La etiqueta prevista es de 50 × 30 mm. Revisa el tamaño en la vista previa de impresión y prueba la lectura antes de pegarla.
 
 ## Reportes
