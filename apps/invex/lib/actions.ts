@@ -251,8 +251,8 @@ export async function login(formData: FormData): Promise<LoginResult> {
     return { success: true, destination: "/admin/aprobaciones" };
   }
 
-  const user = await withAuthUser(email, (tx) => tx.user.findUnique({
-    where: { email },
+  const user = await withAuthUser(email, (tx) => tx.user.findFirst({
+    where: { email, passwordHash: { not: null } },
     select: { id: true, companyId: true, passwordHash: true, status: true },
   }));
   try {
@@ -494,35 +494,20 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
     return { success: false, error: "No pudimos verificar que eres humano. Intenta de nuevo." };
   }
 
-  const existingUser = await withAuthUser(email, (tx) => tx.user.findUnique({
-    where: { email },
-    select: { id: true, companyId: true, passwordHash: true, status: true, isSuperAdmin: true },
+  // Only an existing Invex credential reserves the address. Historical
+  // passwordless rows never grant access to, or determine, a new company.
+  const existingUser = await withAuthUser(email, (tx) => tx.user.findFirst({
+    where: { email, passwordHash: { not: null } },
+    select: { id: true },
   }));
-  let claimCompany: { id: string; name: string; approvalStatus: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED" } | null = null;
-  if (existingUser) {
-    // Legacy accounts are imported as passwordless pending users. Requiring a
-    // fresh email OTP lets their owner claim the Invex identity without using
-    // or copying any KR POS credential.
-    if (existingUser.status !== "PENDING" || existingUser.passwordHash || existingUser.isSuperAdmin) {
-      return { success: false, error: GENERIC_SIGNUP_ERROR };
-    }
-    claimCompany = await withTenant(existingUser.companyId, (tx) => tx.company.findUnique({
-      where: { id: existingUser.companyId },
-      select: { id: true, name: true, approvalStatus: true },
-    }));
-    if (!claimCompany || !["PENDING", "APPROVED"].includes(claimCompany.approvalStatus)) {
-      return { success: false, error: GENERIC_SIGNUP_ERROR };
-    }
-  }
+  if (existingUser) return { success: false, error: GENERIC_SIGNUP_ERROR };
 
   const previous = await withSignupContext({ email }, (tx) => tx.registrationRequest.findFirst({
-    where: { email, status: "PENDING" },
+    where: { email, status: "PENDING", companyId: null },
     orderBy: { createdAt: "desc" },
-    select: { id: true, verifiedAt: true, companyId: true, codeHash: true },
+    select: { id: true, verifiedAt: true, codeHash: true },
   }));
   if (previous?.verifiedAt) return { success: false, error: "Ya recibimos una solicitud de esta empresa. Espera la revisión de KR System." };
-  if (previous?.companyId && previous.companyId !== claimCompany?.id) return { success: false, error: GENERIC_SIGNUP_ERROR };
-  if (existingUser && previous && !previous.companyId) return { success: false, error: GENERIC_SIGNUP_ERROR };
 
   const id = previous?.id ?? randomUUID();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -540,13 +525,13 @@ export async function requestInvexSignupCode(formData: FormData): Promise<Signup
   try {
     if (previous) {
       const updated = await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.updateMany({
-        where: { id, email, status: "PENDING", verifiedAt: null, codeHash: previous.codeHash },
-        data: { companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        where: { id, email, companyId: null, status: "PENDING", verifiedAt: null, codeHash: previous.codeHash },
+        data: { companyName: companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, termsAcceptedAt: new Date(), companyId: null },
       }));
       if (updated.count !== 1) return { success: false, error: GENERIC_SIGNUP_ERROR };
     } else {
       await withSignupContext({ email, registrationId: id }, (tx) => tx.registrationRequest.create({
-        data: { id, companyName: claimCompany?.name ?? companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: claimCompany?.id ?? null },
+        data: { id, companyName: companyName, ownerFirstName: fullName.split(" ")[0], ownerLastName: fullName.split(" ").slice(1).join(" ") || null, email, phone, ...contact, passwordHash, codeHash: challenge.codeHash, expiresAt, attempts: 0, resendAt, status: "PENDING", termsAcceptedAt: new Date(), companyId: null },
       }));
     }
   } catch (error) {
@@ -576,44 +561,16 @@ export async function confirmInvexSignupCode(verificationId: string, code: strin
     const result = await withSignupContext({ registrationId: id }, async (tx) => {
       const initial = await tx.registrationRequest.findUnique({ where: { id }, select: { companyId: true, codeHash: true } });
       const nonce = signupChallengeNonce(id, challengeCookie, initial?.codeHash ?? null, signupSecret());
-      if (!initial?.codeHash || !nonce) return { error: "La solicitud cambió o pertenece a otro navegador. Reinicia el registro." };
-      if (initial.companyId) {
-        // Match platform lifecycle lock order before touching the request or user.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('invex-company:' || ${initial.companyId}::text, 0))`;
-      }
-      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: initial.companyId, codeHash: initial.codeHash, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+      if (!initial?.codeHash || initial.companyId || !nonce) return { error: "La solicitud cambió o pertenece a otro navegador. Reinicia el registro." };
+      const claimed = await tx.registrationRequest.updateMany({ where: { id, companyId: null, codeHash: initial.codeHash, status: "PENDING", verifiedAt: null, attempts: { lt: SIGNUP_CODE_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
       if (claimed.count !== 1) return { error: "El código venció o no es válido. Solicita uno nuevo." };
 
       const request = await tx.registrationRequest.findUnique({ where: { id } });
       if (!request || request.verifiedAt || request.status !== "PENDING" || !request.codeHash || !matchesSignupCode(id, nonce, normalizedCode, request.codeHash, signupSecret())) {
         return { error: "El código venció o no es válido. Solicita uno nuevo." };
       }
-      if (request.companyId) {
-        await tx.$executeRaw`SELECT set_config('app.company_id', ${request.companyId}, true)`;
-        const company = await tx.company.findUnique({ where: { id: request.companyId }, select: { approvalStatus: true } });
-        if (!company || !["PENDING", "APPROVED"].includes(company.approvalStatus)) {
-          return { error: "La empresa no está disponible para reclamar acceso. Contacta a KR System." };
-        }
-        await tx.$executeRaw`SELECT set_config('app.registration_email', ${request.email}, true)`;
-        const claimed = await tx.user.updateMany({
-          where: {
-            email: request.email,
-            companyId: request.companyId,
-            status: "PENDING",
-            passwordHash: null,
-            isSuperAdmin: false,
-          },
-          data: {
-            passwordHash: request.passwordHash,
-            firstName: request.ownerFirstName,
-            lastName: request.ownerLastName,
-            phone: request.phone,
-          },
-        });
-        if (claimed.count !== 1) return { error: "Esta cuenta ya fue reclamada o no está disponible. Contacta a KR System." };
-        await tx.registrationRequest.update({ where: { id }, data: { verifiedAt: new Date() }, select: { id: true } });
-        return { companyId: request.companyId };
-      }
+      // Never attach a new registration to an existing company.
+      if (request.companyId) return { error: "Reinicia el registro para crear una cuenta independiente." };
 
       const companyId = randomUUID();
       await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
@@ -674,7 +631,7 @@ export async function resendInvexSignupCode(verificationId: string): Promise<Act
   if (!/^[\da-f-]{36}$/i.test(id)) return { success: false, error: "Esta verificación venció. Vuelve a empezar el registro." };
   if (!await consumeAttempt("signup-resend-ip", await requestIp(), 30) || !await consumeAttempt("signup-resend", id, 10)) return { success: false, error: "Solicitaste demasiados códigos. Espera 15 minutos e intenta de nuevo." };
   const request = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.findUnique({ where: { id } }));
-  if (!request || request.verifiedAt || request.status !== "PENDING") {
+  if (!request || request.companyId || request.verifiedAt || request.status !== "PENDING") {
     return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };
   }
   const cookie = await getSignupChallengeCookie();
@@ -682,20 +639,11 @@ export async function resendInvexSignupCode(verificationId: string): Promise<Act
   if (!nonce || !request.codeHash) {
     return { success: false, error: "La solicitud cambió o pertenece a otro navegador. Reinicia el registro." };
   }
-  if (request.companyId) {
-    const claimableUser = await withAuthUser(request.email, (tx) => tx.user.findUnique({
-      where: { email: request.email },
-      select: { id: true, companyId: true, passwordHash: true, status: true },
-    }));
-    if (!claimableUser || claimableUser.companyId !== request.companyId || claimableUser.status !== "PENDING" || claimableUser.passwordHash) {
-      return { success: false, error: "Esta cuenta ya fue reclamada o no está disponible. Contacta a KR System." };
-    }
-  }
   if (request.resendAt && request.resendAt > new Date()) return { success: false, error: "Espera unos segundos antes de pedir otro código." };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const updated = await withSignupContext({ registrationId: id }, (tx) => tx.registrationRequest.updateMany({
-    where: { id, codeHash: request.codeHash, verifiedAt: null, status: "PENDING", OR: [{ resendAt: null }, { resendAt: { lte: new Date() } }] },
+    where: { id, companyId: null, codeHash: request.codeHash, verifiedAt: null, status: "PENDING", OR: [{ resendAt: null }, { resendAt: { lte: new Date() } }] },
     data: { codeHash: signupCodeHash(id, nonce, code, signupSecret()), expiresAt: new Date(Date.now() + SIGNUP_CODE_TTL_MS), attempts: 0, resendAt: new Date(Date.now() + SIGNUP_RESEND_COOLDOWN_MS) },
   }));
   if (updated.count !== 1) return { success: false, error: "Esta verificación ya no está disponible. Vuelve a empezar el registro." };

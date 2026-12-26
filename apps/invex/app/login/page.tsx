@@ -28,7 +28,7 @@ export default async function LoginPage() {
             <Link href="/registro" className="font-medium text-brand underline underline-offset-4">Regístrala aquí</Link>.
             {" "}El acceso requiere aprobación de KR System.
           </p>
-          <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5" />Cuenta y datos independientes de KR POS</div>
+          <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5" />Cuenta propia de Invex</div>
         </section>
       </div>
     </main>

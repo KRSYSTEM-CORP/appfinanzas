@@ -150,7 +150,7 @@ model CompanyRole {
 
 model User {
   id           String     @id @default(cuid())
-  email        String     @unique
+  email        String
   passwordHash String?
   pinHash      String?
   pinKey       String?
@@ -171,6 +171,9 @@ model User {
   branch     Branch?      @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
   customRole CompanyRole? @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
 
+  // Historical passwordless records cannot authenticate. They must not
+  // reserve an email for a new, independent Invex account.
+  @@unique([email], map: "User_credentialed_email_key", where: { passwordHash: { not: null } })
   @@unique([companyId, pinKey])
   @@index([companyId])
   @@index([branchId])
@@ -233,13 +236,12 @@ model RegistrationRequest {
   company             Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
   invexApprovalAudits InvexApprovalAudit[]
 
-  @@unique([email], where: { status: "PENDING" })
+  @@unique([email], map: "RegistrationRequest_unassigned_pending_email_key", where: { status: "PENDING", companyId: null })
   @@index([email, createdAt])
   @@index([status, createdAt])
 }
 
-// One-time bootstrap markers for controlled imports from the legacy KR POS
-// database. Application roles intentionally receive no access to this table.
+// Historical bootstrap markers. Application roles have no access to this table.
 model InvexDataMigration {
   key         String   @id
   completedAt DateTime @default(now())

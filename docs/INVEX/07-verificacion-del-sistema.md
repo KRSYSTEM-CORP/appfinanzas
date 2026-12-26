@@ -46,3 +46,13 @@ La versión integrada superó 36 pruebas unitarias, las cinco suites de integrac
 - Los servicios externos de correo, Turnstile y R2 requieren comprobaciones específicas con sus entornos y credenciales autorizados.
 - La política de caducidad de `incoming/` debe comprobarla un administrador del bucket. La credencial de Invex recibió una respuesta de acceso denegado al consultar esa configuración.
 - Una revisión técnica no garantiza ausencia total de vulnerabilidades. Mantén actualizadas las dependencias, los respaldos y la supervisión.
+
+## Registro independiente y catálogo · 26 de diciembre de 2026
+
+- Pasaron 51 pruebas unitarias, TypeScript, ESLint y la compilación de Invex.
+- En PostgreSQL local se verificaron el registro con un correo presente en una fila histórica sin contraseña, la creación de una empresa nueva y el rechazo de intentos concurrentes duplicados.
+- Se probaron la edición de nombres, la búsqueda y los estados del catálogo, el aislamiento entre empresas y la conservación de registros históricos.
+- Las reglas propuestas de acceso a PostgreSQL se probaron en una instancia local. Solo permiten a los cuatro usuarios de ejecución conectarse a la base de Invex desde la red indicada.
+- La revisión de producción fue de solo lectura. El servidor actual comparte infraestructura de PostgreSQL y tiene TLS desactivado en su red privada. La restricción de conexiones propuesta y la migración de registro requieren autorización antes de aplicarse.
+
+Las filas históricas no se borraron ni se reasignaron. No existe una marca individual fiable que permita determinar automáticamente cuáles se importaron. Las cuentas antiguas que ya tienen contraseña requieren revisión individual si se desea sustituir su empresa por una nueva.
