@@ -31,8 +31,8 @@ export default async function ApprovalHistoryPage({ searchParams }: {
     <form method="get" className="mb-5 flex flex-wrap items-center gap-2">
       <label className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <span className="sr-only">Buscar empresa</span>
-        <input name="q" type="search" maxLength={120} defaultValue={history.query} placeholder="Buscar empresa"
+        <span className="sr-only">Buscar empresa, contacto o correo</span>
+        <input name="q" type="search" maxLength={120} defaultValue={history.query} placeholder="Empresa, contacto o correo"
           className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/10" />
       </label>
       <button className="h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white">Buscar</button>

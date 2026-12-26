@@ -49,3 +49,7 @@ Los registros históricos importados antes de esta separación se conservan sin 
 Las solicitudes de recuperación se guardan en `InvexAccessAppeal`. El inicio de sesión verifica la contraseña antes de ofrecer la opción. Una apelación de empresa requiere una cuenta gerente. Una apelación individual requiere una empresa activa y un usuario suspendido.
 
 La revisión utiliza el rol de administración de plataforma y el mismo bloqueo de empresa que las operaciones de acceso. Las decisiones conservan la solicitud y el historial de auditoría. Al restaurar una empresa se invalidan las sesiones anteriores y se conservan los estados individuales.
+
+## Directorio de empresas
+
+El directorio agrupa las empresas con una solicitud de registro de Invex verificada. La baja se identifica por su fecha de archivo y se excluye del grupo de suspendidas. Los registros sin solicitud verificada se consultan en una vista histórica separada. Esta clasificación no altera ni importa datos.

@@ -1,3 +1,4 @@
+import { documentStatusTone } from "@/lib/document-status";
 import Link from "next/link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -44,7 +45,7 @@ export default async function ManualReceiptsPage({ searchParams }: { searchParam
       {!data.receipts.length ? <p className="px-5 py-8 text-xs text-ink-muted">Todavía no hay entradas sin orden.</p> : <div className="divide-y divide-line">{data.receipts.map((receipt) =>
         <Link key={receipt.id} href={`/entradas-sin-orden/${receipt.id}`} className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-surface-soft/50 sm:px-5">
           <div className="min-w-0"><p className="text-xs font-semibold">{receipt.kind === "INITIAL" ? "Inventario inicial" : "Otra entrada"} · {date(receipt.confirmedAt ?? receipt.createdAt)}</p><p className="mt-1 truncate text-[11px] text-ink-muted">{receipt.reason}</p></div>
-          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium ${receipt.status === "CONFIRMED" ? "bg-green/10 text-green" : "bg-amber/10 text-amber"}`}>{receipt.status === "CONFIRMED" ? "Confirmada" : receipt.status === "CANCELLED" ? "Cancelada" : "Borrador"}</span>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium ${documentStatusTone(receipt.status)}`}>{receipt.status === "CONFIRMED" ? "Confirmada" : receipt.status === "CANCELLED" ? "Cancelada" : "Borrador"}</span>
         </Link>)}</div>}
       <PageNavigation base="/entradas-sin-orden" params={{ codigo: code, producto: productId }} page={data.pagination.page} pages={data.pagination.pages} label="Páginas de entradas sin orden" />
     </section>

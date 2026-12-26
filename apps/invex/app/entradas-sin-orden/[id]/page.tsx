@@ -1,3 +1,4 @@
+import { documentStatusTone } from "@/lib/document-status";
 import Link from "next/link";
 import { ArrowLeft, PackageCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -43,7 +44,7 @@ export default async function ManualReceiptDetail({ params, searchParams }: {
       <div><p className="text-xs font-medium text-ink-muted">{data.kind === "INITIAL" ? "Inventario inicial" : "Otra entrada sin orden"}</p><h1 className="mt-1 break-all text-xl font-semibold tracking-tight">{data.reference}</h1>
         <p className="mt-2 text-xs text-ink-muted">{data.warehouse?.name ?? "Almacén"} · Creada {date(data.createdAt)} por {data.creator}</p>
         <p className="mt-2 whitespace-pre-wrap text-sm">{data.reason}</p>
-        <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium ${data.status === "CONFIRMED" ? "bg-green/10 text-green" : "bg-amber/10 text-amber"}`}>{data.status === "CONFIRMED" ? `Confirmada ${data.confirmedAt ? date(data.confirmedAt) : ""} · por ${data.confirmer}` : data.status === "CANCELLED" ? "Cancelada" : "Borrador"}</span>
+        <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium ${documentStatusTone(data.status)}`}>{data.status === "CONFIRMED" ? `Confirmada ${data.confirmedAt ? date(data.confirmedAt) : ""} · por ${data.confirmer}` : data.status === "CANCELLED" ? "Cancelada" : "Borrador"}</span>
       </div>
       {data.status === "DRAFT" && data.items.length > 0 && <ConfirmMovement kind="entrada sin orden" id={data.id} />}
     </section>

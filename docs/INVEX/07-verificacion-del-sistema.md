@@ -61,3 +61,9 @@ Las filas históricas no se borraron ni se reasignaron. No existe una marca indi
 ## Apelaciones de acceso
 
 La migración y el flujo se probaron en PostgreSQL local con roles restringidos. Se verificaron la baja y restauración de una empresa, el rechazo de duplicados, la separación entre usuarios, la decisión de rechazo y la reactivación individual. Las pruebas de escritura se realizaron únicamente en una base local desechable.
+
+## Segmentación del panel administrador
+
+La revisión de producción fue de solo lectura. Se encontraron 16 empresas históricas con estado pendiente, sin registro verificado ni usuario con contraseña. Se separaron en la vista **Sin registro verificado**, sin borrar ni modificar filas.
+
+Las pruebas locales comprobaron los cinco estados de empresas registradas, la separación de bajas y suspensiones, búsqueda, recuentos y paginación. También se revisaron las vistas de apelaciones, el historial de aprobaciones y las etiquetas de documentos cancelados.

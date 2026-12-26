@@ -35,3 +35,11 @@ Las cuentas y empresas de Invex se administran de forma independiente. Un mismo 
 En el panel de plataforma abre **Apelaciones**. La vista **Pendientes** muestra la empresa, el correo, el tipo de solicitud y el motivo. Revisa la identidad y el historial antes de aprobar o rechazar. Escribe una respuesta de 5 a 500 caracteres. La decisión queda registrada y se envía un aviso al correo.
 
 La aprobación de una empresa restaurada mantiene suspendidas las cuentas individuales que ya estaban bloqueadas. La aprobación de una cuenta individual solo procede si su empresa está activa. Consulta **Resueltas** para revisar decisiones anteriores.
+
+## Filtrar empresas
+
+En **Empresas**, selecciona **Activas**, **Suspendidas**, **Dadas de baja**, **Pendientes** o **Rechazadas** para cambiar la vista inmediatamente. Los números reflejan la búsqueda actual. **Todas las registradas** reúne los estados de empresas con una solicitud de Invex verificada.
+
+**Sin registro verificado** muestra registros históricos que carecen de esa solicitud. Se conservan para revisión y no cuentan como solicitudes pendientes. Revisa su procedencia antes de modificar el acceso.
+
+En **Apelaciones** puedes separar las solicitudes pendientes, aprobadas y rechazadas. El historial de aprobaciones conserva las empresas que posteriormente se suspendieron o dieron de baja.
