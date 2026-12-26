@@ -13,6 +13,7 @@ export const COMPANY_EVENT_LABELS: Record<string, string> = {
   REJECTED: "Solicitud rechazada",
   DELETED: "Baja de empresa",
   CONTACT_UPDATED: "Datos de contacto actualizados",
+  USER_REACTIVATED: "Cuenta de usuario reactivada",
 };
 
 export function companyStatus(status: string) {

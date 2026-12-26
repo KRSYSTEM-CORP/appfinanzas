@@ -40,7 +40,7 @@ export function CompanyControls({ id, name, status, canReactivate, contact }: {
       }
     });
   }
-  if (status === "DELETED") return <p className="rounded-xl border border-line bg-surface-soft p-4 text-sm text-ink-muted">Esta empresa fue dada de baja. Su historial permanece disponible y el acceso no puede reactivarse.</p>;
+  if (status === "DELETED") return <p className="rounded-xl border border-line bg-surface-soft p-4 text-sm text-ink-muted">Esta empresa fue dada de baja. Su historial permanece disponible. Puede recuperar el acceso si KR System aprueba una apelación.</p>;
   return <section className="space-y-3">
     <div className="flex flex-wrap gap-2">
       <button type="button" className={secondaryClass} onClick={() => { setDecision(null); setError(""); setMessage(""); setEditing(!editing); }}><Pencil size={16} />Editar contacto</button>
@@ -54,7 +54,7 @@ export function CompanyControls({ id, name, status, canReactivate, contact }: {
       <input type="hidden" name="decision" value={decision} />
       <h3 className="font-semibold">{decision === "DELETE" ? "Confirmar baja de empresa" : decision === "SUSPEND" ? "Suspender empresa" : "Reactivar empresa"}</h3>
       <p className="text-sm text-ink-muted">{decision === "DELETE"
-        ? "La baja es permanente. Se bloqueará el acceso y se conservarán los movimientos y las auditorías."
+        ? "Se bloqueará el acceso y se conservarán los movimientos y las auditorías. La empresa podrá apelar la baja."
         : decision === "SUSPEND" ? "Se cerrarán las sesiones de la empresa. Sus datos e historial se conservarán."
         : "Se habilitará el acceso de los usuarios que continúen activos."}</p>
       <label className="block"><span className="mb-1 block text-xs font-semibold">Motivo</span>

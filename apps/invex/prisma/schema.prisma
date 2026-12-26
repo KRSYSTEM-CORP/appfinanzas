@@ -32,6 +32,18 @@ enum InvexApprovalAction {
   REACTIVATED
   DELETED
   CONTACT_UPDATED
+  USER_REACTIVATED
+}
+
+enum InvexAppealKind {
+  COMPANY
+  USER
+}
+
+enum InvexAppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum Role {
@@ -113,6 +125,7 @@ model Company {
   users               User[]
   products            Product[]
   registrationRequests RegistrationRequest[]
+  appeals             InvexAccessAppeal[]
   approvalAudits      InvexApprovalAudit[]
 
   @@index([approvalStatus, createdAt])
@@ -170,6 +183,7 @@ model User {
   company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branch     Branch?      @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
   customRole CompanyRole? @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
+  appeals    InvexAccessAppeal[]
 
   // Historical passwordless records cannot authenticate. They must not
   // reserve an email for a new, independent Invex account.
@@ -203,6 +217,7 @@ model PlatformAdmin {
   rejectedCompanies  Company[]            @relation("CompanyRejectedBy")
   suspendedCompanies Company[]            @relation("CompanySuspendedBy")
   archivedCompanies  Company[]            @relation("CompanyArchivedBy")
+  reviewedAppeals    InvexAccessAppeal[]
   approvalAudits     InvexApprovalAudit[]
 }
 
@@ -245,6 +260,30 @@ model RegistrationRequest {
 model InvexDataMigration {
   key         String   @id
   completedAt DateTime @default(now())
+}
+
+// Access appeals retain the original company and account history.
+model InvexAccessAppeal {
+  id                String            @id @default(cuid())
+  companyId         String
+  userId            String
+  kind              InvexAppealKind
+  status            InvexAppealStatus @default(PENDING)
+  reason            String            @db.Text
+  createdAt         DateTime          @default(now())
+  reviewedAt        DateTime?
+  reviewedByAdminId String?
+  decisionReason    String?           @db.Text
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reviewer   PlatformAdmin? @relation(fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId], map: "InvexAccessAppeal_pending_company_key", where: { kind: "COMPANY", status: "PENDING" })
+  @@unique([userId], map: "InvexAccessAppeal_pending_user_key", where: { kind: "USER", status: "PENDING" })
+  @@index([status, createdAt, id])
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model InvexApprovalAudit {

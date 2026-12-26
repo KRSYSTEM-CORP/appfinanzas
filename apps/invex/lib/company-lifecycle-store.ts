@@ -33,7 +33,7 @@ export async function changeCompanyLifecycle(tx: Tx, input: {
   const { companyId, adminId, decision, reason, confirmation } = input;
   await assertActiveAdmin(tx, adminId);
   const company = await lockCompany(tx, companyId);
-  if (company.archivedAt) throw new CompanyLifecycleError("La empresa fue dada de baja y no puede reactivarse.");
+  if (company.archivedAt) throw new CompanyLifecycleError("La empresa fue dada de baja. Su restauración requiere una apelación aprobada.");
   if (reason.length < 5 || reason.length > 500) throw new CompanyLifecycleError("Escribe un motivo de 5 a 500 caracteres.");
   if (decision === "SUSPEND" && company.approvalStatus !== "APPROVED") {
     throw new CompanyLifecycleError("Solo se puede suspender una empresa aprobada.");
