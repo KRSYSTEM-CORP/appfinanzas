@@ -35,7 +35,7 @@ See `.env.example`. The application uses four purpose-specific URLs into a dedic
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`: server-only credentials for private invoice objects.
 - `MIGRATION_DATABASE_URL`: used only for Prisma migrations; never put it in the runtime container environment.
 
-Production validates that all four runtime connections use distinct logins on the same dedicated kr_invex database over TLS. Never point any Invex URL at another application database. Never reuse KR POS session or password secrets. Runtime secrets belong in `/opt/kr/invex/invex.env` on the server with mode `600`; they do not belong in source control.
+Production validates that all four runtime connections use distinct logins on the same dedicated kr_invex database. The current private Docker connection to postgres:5432 has TLS disabled; other hosts require an explicit SSL mode. Configure PostgreSQL TLS and verify encryption before claiming encrypted database transport. Never point any Invex URL at another application database. Never reuse KR POS session or password secrets. Runtime secrets belong in `/opt/kr/invex/invex.env` on the server with mode `600`; they do not belong in source control.
 
 ## Private invoices in R2
 
