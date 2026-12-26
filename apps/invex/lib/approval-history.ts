@@ -14,16 +14,22 @@ export async function listInvexApprovalHistory(input: { query?: string; cursor?:
       companyId: { not: null },
       verifiedAt: { not: null },
       AND: [
-        { OR: [{ status: "APPROVED" }, { invexApprovalAudits: { some: { action: "APPROVED" } } }] },
+        { OR: [{ status: "APPROVED" }, { company: { approvalAudits: { some: { action: { in: ["APPROVED", "REACTIVATED"] } } } } }] },
         ...(cursor ? [{ OR: [{ updatedAt: { lt: cursor.at } }, { updatedAt: cursor.at, id: { lt: cursor.id } }] }] : []),
       ],
-      ...(query ? { companyName: { contains: query, mode: "insensitive" } } : {}),
+      ...(query ? { OR: [
+        { companyName: { contains: query, mode: "insensitive" } },
+        { email: { contains: query, mode: "insensitive" } },
+        { ownerFirstName: { contains: query, mode: "insensitive" } },
+        { ownerLastName: { contains: query, mode: "insensitive" } },
+      ] } : {}),
     },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: PAGE_SIZE + 1,
     select: {
       id: true, companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true, updatedAt: true,
-      invexApprovalAudits: { where: { action: "APPROVED" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+      company: { select: { approvalAudits: { where: { action: { in: ["APPROVED", "REACTIVATED"] } },
+        orderBy: { createdAt: "asc" }, take: 1, select: { createdAt: true } } } },
     },
   }));
   const page = rows.slice(0, PAGE_SIZE);
@@ -32,8 +38,8 @@ export async function listInvexApprovalHistory(input: { query?: string; cursor?:
     query,
     entries: page.map((row) => ({
       id: row.id,
-      approvedAt: row.invexApprovalAudits[0]?.createdAt ?? row.updatedAt,
-      hasApprovalDate: row.invexApprovalAudits.length > 0,
+      approvedAt: row.company?.approvalAudits[0]?.createdAt ?? row.updatedAt,
+      hasApprovalDate: Boolean(row.company?.approvalAudits.length),
       companyName: row.companyName,
       contactName: [row.ownerFirstName, row.ownerLastName].filter(Boolean).join(" "),
       email: row.email,

@@ -705,8 +705,9 @@ export async function listInvexRegistrationRequests(): Promise<Array<{
 }>> {
   const admin = await requireInvexPlatformAdmin();
   const rows = await withPlatformAdmin(admin.id, (tx) => tx.registrationRequest.findMany({
-    where: { verifiedAt: { not: null }, companyId: { not: null }, status: "PENDING" },
-    orderBy: { createdAt: "asc" },
+    where: { verifiedAt: { not: null }, companyId: { not: null }, status: "PENDING",
+      company: { approvalStatus: "PENDING", archivedAt: null } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, companyName: true, ownerFirstName: true, ownerLastName: true, email: true, phone: true, createdAt: true, status: true },
   }));
   return rows.map((row) => ({
@@ -751,7 +752,7 @@ export async function reviewInvexRegistration(
       if (claimedRequest.count !== 1) return null;
 
       const company = await tx.company.findUnique({ where: { id: request.companyId }, select: { approvalStatus: true } });
-      if (!company || !["PENDING", "APPROVED"].includes(company.approvalStatus)) {
+      if (!company || company.approvalStatus !== "PENDING") {
         throw new Error("La empresa ya no está disponible para revisión.");
       }
       if (company.approvalStatus === "PENDING") {

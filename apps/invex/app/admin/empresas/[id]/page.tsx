@@ -59,7 +59,7 @@ export default async function CompanyDetailPage({ params, searchParams }: {
     <header className="mb-5 flex items-start gap-3">
       <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand"><Building2 size={24} /></span>
       <div className="min-w-0"><h1 className="invex-page-title break-words">{company.name}</h1>
-        <span className="mt-2 inline-block rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand">{companyStatus(status)}</span></div>
+        <span className="mt-2 inline-block rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand">{company.hasVerifiedRegistration ? companyStatus(status) : "Sin registro verificado"}</span></div>
     </header>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
@@ -115,6 +115,7 @@ export default async function CompanyDetailPage({ params, searchParams }: {
             {company.suspendedAt && <DataField label="Suspensión" value={`${dateFormat.format(company.suspendedAt)} · ${company.suspensionReason ?? ""}`} />}
             {company.archivedAt && <DataField label="Baja" value={`${dateFormat.format(company.archivedAt)} · ${company.archiveReason ?? ""}`} />}
           </dl>
+          {!company.hasVerifiedRegistration && <p className="mb-3 rounded-xl bg-surface-soft p-3 text-sm text-ink-muted">Registro histórico sin solicitud verificada de Invex. Revisa su procedencia antes de modificar el acceso.</p>}
           <CompanyControls id={company.id} name={company.name} status={status} canReactivate={company.canReactivate} contact={contact} />
         </section>
       </aside>
