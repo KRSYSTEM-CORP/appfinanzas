@@ -52,7 +52,8 @@ La versión integrada superó 36 pruebas unitarias, las cinco suites de integrac
 - Pasaron 51 pruebas unitarias, TypeScript, ESLint y la compilación de Invex.
 - En PostgreSQL local se verificaron el registro con un correo presente en una fila histórica sin contraseña, la creación de una empresa nueva y el rechazo de intentos concurrentes duplicados.
 - Se probaron la edición de nombres, la búsqueda y los estados del catálogo, el aislamiento entre empresas y la conservación de registros históricos.
-- Las reglas propuestas de acceso a PostgreSQL se probaron en una instancia local. Solo permiten a los cuatro usuarios de ejecución conectarse a la base de Invex desde la red indicada.
-- La revisión de producción fue de solo lectura. El servidor actual comparte infraestructura de PostgreSQL y tiene TLS desactivado en su red privada. La restricción de conexiones propuesta y la migración de registro requieren autorización antes de aplicarse.
+- Las reglas de acceso a PostgreSQL se probaron primero en una instancia local. Con autorización del propietario se respaldó la base de Invex, se aplicó la migración de registro y se habilitaron las restricciones de los cuatro usuarios de ejecución. Se comprobó en producción que cada usuario accede a su base y recibe un rechazo al intentar otra.
+- Se publicó únicamente Invex con la imagen `kr-invex:9b621d25bfbf`. El acceso público, el registro, el manifiesto y la consulta de salud respondieron correctamente. La consulta del catálogo sin sesión redirige al inicio de sesión. No se crearon datos de prueba en producción.
+- El servidor de PostgreSQL sigue siendo infraestructura compartida y tiene TLS desactivado en su red privada. Las tablas de KR POS no se modificaron.
 
 Las filas históricas no se borraron ni se reasignaron. No existe una marca individual fiable que permita determinar automáticamente cuáles se importaron. Las cuentas antiguas que ya tienen contraseña requieren revisión individual si se desea sustituir su empresa por una nueva.

@@ -20,7 +20,7 @@ El servidor actual usa una red privada de Docker y PostgreSQL tiene TLS desactiv
 
 PostgreSQL puede conceder conexión a otras bases mediante permisos generales. El archivo [pg-hba-invex.conf](../infra/contabo/invex/pg-hba-invex.conf) contiene reglas limitadas a los cuatro usuarios de ejecución de Invex. Las reglas permiten `kr_invex` desde la red privada indicada y rechazan las demás conexiones de esos usuarios.
 
-El archivo es una propuesta operativa y no se aplica automáticamente. Antes de incorporarlo, verifica la subred actual, el orden de las reglas y los nombres de los usuarios. Un administrador debe respaldar la configuración del servidor, validar `pg_hba_file_rules`, recargarla con autorización y comprobar conexiones nuevas. Las reglas deben quedar antes de las generales. Mantén el acceso administrativo de recuperación y no modifiques permisos ni tablas de otras aplicaciones.
+Las reglas se aplicaron en producción el 26 de diciembre de 2026. El archivo es una referencia operativa y no se aplica automáticamente. Antes de incorporarlo, verifica la subred actual, el orden de las reglas y los nombres de los usuarios. Un administrador debe respaldar la configuración del servidor, validar `pg_hba_file_rules`, recargarla con autorización y comprobar conexiones nuevas. Las reglas deben quedar antes de las generales. Mantén el acceso administrativo de recuperación y no modifiques permisos ni tablas de otras aplicaciones.
 
 ## Actualización del registro
 

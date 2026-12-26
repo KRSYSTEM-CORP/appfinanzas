@@ -31,6 +31,10 @@ El servidor de desarrollo escucha en el puerto 3011. Para comprobar la compilaci
 3. Antes de publicar, conserva la etiqueta de la imagen anterior y verifica los respaldos disponibles. Ante una falla del servicio, el responsable puede restaurar esa imagen y volver a comprobar la salud.
 4. Las migraciones y los cambios de permisos de producción requieren autorización expresa. No ejecutes pruebas, importaciones ni datos de ejemplo en producción.
 
+## Publicación del registro independiente
+
+El 26 de diciembre de 2026 se respaldó `kr_invex` antes de aplicar la migración de registro y las reglas de conexión específicas de Invex. Se publicó la imagen `kr-invex:9b621d25bfbf` y se verificaron la salud pública y los cuatro accesos de base de datos. El respaldo y la configuración anterior se conservan en el directorio privado de respaldos de Invex. Para recuperar una versión anterior, revisa primero las altas posteriores y evita sobrescribir datos nuevos.
+
 ## Manuales y carpeta de referencia
 
 En cada cambio, actualiza los manuales, la identidad y las instrucciones de operación que correspondan dentro de `docs/INVEX`. Registra qué se probó y qué requiere verificación con una cuenta autorizada.
