@@ -65,3 +65,43 @@ test("un producto archivado no se puede editar y archivar de nuevo es seguro", a
   await archiveCatalogProductInTransaction(tx, context, { id: product.id, version: productCatalogVersion(product) });
   assert.equal(calls.some((c) => c.update || c.barcodes), false);
 });
+
+test("editar el nombre conserva existencias y códigos, con bloqueo de la sucursal", async () => {
+  const { tx, product, calls } = fixture({ stock: true, locationStock: 2 });
+  await updateCatalogProductInTransaction(tx, context, {
+    id: product.id, version: productCatalogVersion(product),
+    name: "Arroz integral", sku: "AR-001", category: "Granos", lowStockThreshold: "3.250",
+  });
+  assert.match(calls[0].sql, /FOR UPDATE/);
+  assert.deepEqual(calls[0].values, ["company", "branch", "product"]);
+  assert.deepEqual(calls.find((call) => call.update).update, {
+    where: { id: "product" },
+    data: { name: "Arroz integral", sku: "AR-001", category: "Granos", lowStockThreshold: "3.250" },
+  });
+  assert.equal(calls.some((call) => call.barcodes), false);
+});
+
+test("editar no permite modificar productos de otra empresa o sucursal", async () => {
+  const { tx, product, calls } = fixture();
+  const input = {
+    id: product.id, version: productCatalogVersion(product),
+    name: "Nombre ajeno", sku: null, category: null, lowStockThreshold: "0",
+  };
+  for (const other of [{ ...context, companyId: "otra" }, { ...context, branchId: "otra" }]) {
+    await assert.rejects(updateCatalogProductInTransaction(tx, other, input), /no existe/);
+  }
+  assert.equal(calls.some((call) => call.update || call.barcodes), false);
+});
+
+test("editar y eliminar rechazan una cuenta o sucursal desactivada", async () => {
+  for (const disabled of ["user", "branch"]) {
+    const { tx, product, calls } = fixture();
+    tx[disabled].findFirst = async () => null;
+    const version = productCatalogVersion(product);
+    await assert.rejects(updateCatalogProductInTransaction(tx, context, {
+      id: product.id, version, name: "Azúcar", sku: null, category: null, lowStockThreshold: "0",
+    }), /no está disponible/);
+    await assert.rejects(archiveCatalogProductInTransaction(tx, context, { id: product.id, version }), /no está disponible/);
+    assert.equal(calls.length, 0);
+  }
+});
