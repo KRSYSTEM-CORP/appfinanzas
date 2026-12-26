@@ -167,10 +167,18 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Sea
         <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[10px] text-ink-muted"><ShieldCheck className="size-3.5 text-green" />{canManage ? "Generación habilitada para gerencia" : "Perfil de consulta"}</div>
       </section>
 
-      {canManage && <div className="mt-4 flex flex-wrap gap-2">
-        <ProductCreateDialog canReceive={session.canManagePurchases} />
-        <Link href="/codigos/productos" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep"><PackageSearch className="size-4" />Gestionar productos</Link>
-      </div>}
+      {canManage && <section aria-labelledby="productos-titulo" className="mt-5 rounded-[22px] border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><PackageSearch className="size-5" /></span>
+            <div><h2 id="productos-titulo" className="text-sm font-semibold">Productos</h2><p className="mt-1 text-xs text-ink-muted">Registra productos o consulta el catálogo para editarlos y eliminarlos.</p></div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ProductCreateDialog canReceive={session.canManagePurchases} />
+            <Link href="/codigos/productos" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-deep"><PackageSearch className="size-4" />Todos los productos</Link>
+          </div>
+        </div>
+      </section>}
 
       {returnTo && <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-brand/15 bg-brand/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs leading-5 text-ink"><span className="font-semibold">Vuelve al documento:</span> registra el código y luego continúa con el escaneo.</p><Link href={returnTo} className="shrink-0 text-[11px] font-semibold text-brand hover:text-brand-deep">Regresar ahora</Link></div>}
       {requestedCode && !productId && <section className="mt-5 overflow-hidden rounded-[22px] border border-amber/20 bg-amber/5">
