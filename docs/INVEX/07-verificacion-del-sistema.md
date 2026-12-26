@@ -57,3 +57,7 @@ La versión integrada superó 36 pruebas unitarias, las cinco suites de integrac
 - El servidor de PostgreSQL sigue siendo infraestructura compartida y tiene TLS desactivado en su red privada. Las tablas de KR POS no se modificaron.
 
 Las filas históricas no se borraron ni se reasignaron. No existe una marca individual fiable que permita determinar automáticamente cuáles se importaron. Las cuentas antiguas que ya tienen contraseña requieren revisión individual si se desea sustituir su empresa por una nueva.
+
+## Apelaciones de acceso
+
+La migración y el flujo se probaron en PostgreSQL local con roles restringidos. Se verificaron la baja y restauración de una empresa, el rechazo de duplicados, la separación entre usuarios, la decisión de rechazo y la reactivación individual. Las pruebas de escritura se realizaron únicamente en una base local desechable.

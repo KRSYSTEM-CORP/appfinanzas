@@ -83,3 +83,12 @@ En **Entradas al almacén**, abre **Entrada sin orden**. El permiso de compras p
 4. Revisa las líneas y confirma. Las existencias se actualizan al confirmar y quedan registrados el motivo, la fecha y la persona responsable.
 
 Las entradas confirmadas se consultan en el historial de entradas sin orden. Una entrada inicial se rechaza si alguno de sus productos ya tiene existencias o movimientos. Usa otra entrada sin orden para registrar un ingreso posterior.
+
+## Apelar una suspensión o baja
+
+1. En **Iniciar sesión**, introduce tu correo y contraseña de Invex.
+2. Si tu empresa fue suspendida o dada de baja, el gerente puede seleccionar **Apelar con KR System**. Si tu cuenta individual está suspendida y la empresa está activa, también puedes apelar.
+3. Escribe el motivo y selecciona **Enviar apelación**. La solicitud queda pendiente de revisión.
+4. KR System responderá por correo. Si aprueba la apelación, vuelve a iniciar sesión.
+
+Mientras esperas, no tendrás acceso al almacén ni a otros módulos. Una empresa restaurada conserva sus registros anteriores. Las cuentas suspendidas individualmente siguen bloqueadas hasta que se apruebe su propia apelación.

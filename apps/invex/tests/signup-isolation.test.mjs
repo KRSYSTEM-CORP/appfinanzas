@@ -33,6 +33,7 @@ const mocks = {
     }),
   },
   "@/lib/auth": {},
+  "@/lib/access-appeal-store": { AppealError: class extends Error {}, createAccessAppeal: forbidden },
   "@/lib/password": { hashPassword: async () => "hash-invex", PasswordCapacityError: class extends Error {} },
   "@/lib/rate-limit": { consumeRateLimit: async () => true, clearRateLimit: async () => {} },
   "@/lib/warehouse-idempotency": {},
@@ -56,6 +57,7 @@ let actions;
 try {
   Module._load = function (request, ...rest) {
     if (Object.hasOwn(mocks, request)) return mocks[request];
+    if (request === "@/lib/access-appeal-policy") return compile("access-appeal-policy");
     if (request === "@/lib/company-contact") return compile("company-contact");
     if (request === "@/lib/signup-challenge") return compile("signup-challenge");
     return originalLoad.call(this, request, ...rest);

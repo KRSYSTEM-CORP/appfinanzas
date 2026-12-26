@@ -20,6 +20,8 @@ import { parseCompanyContact } from "@/lib/company-contact";
 import { sendInvexApprovalNotice, sendInvexVerificationCode } from "@/lib/email";
 import { verifyInvexTurnstileToken } from "@/lib/turnstile";
 import { requireInvexCodeAdmin, requireInvexTeamAdmin } from "@/lib/guards";
+import { availableAppeal, validAppealReason } from "@/lib/access-appeal-policy";
+import { AppealError, createAccessAppeal } from "@/lib/access-appeal-store";
 
 const AUTH_WINDOW_MS = 15 * 60_000;
 const LOGIN_LIMIT = 8;
@@ -32,7 +34,7 @@ const INVALID_LOGIN = "Correo o contraseña incorrectos.";
 
 type ActionResult = { success: boolean; error?: string };
 type SignupCodeResult = { success: true; verificationId: string; email: string } | { success: false; error: string };
-export type LoginResult = { success: true; destination: "/" | "/admin/aprobaciones" } | { success: false; error: string };
+export type LoginResult = { success: true; destination: "/" | "/admin/aprobaciones" } | { success: false; error: string; appealAvailable?: boolean };
 const COMPANY_ROLE_PERMISSIONS = new Set(["invex", "invex-purchases", "invex-codes"]);
 
 export type CreateInvexProductResult = { success: true; productId: string; barcode: string; generatedBarcode: boolean } | { success: false; error: string };
@@ -253,7 +255,7 @@ export async function login(formData: FormData): Promise<LoginResult> {
 
   const user = await withAuthUser(email, (tx) => tx.user.findFirst({
     where: { email, passwordHash: { not: null } },
-    select: { id: true, companyId: true, passwordHash: true, status: true },
+    select: { id: true, companyId: true, passwordHash: true, status: true, role: true },
   }));
   try {
     if (!user?.passwordHash) {
@@ -266,6 +268,14 @@ export async function login(formData: FormData): Promise<LoginResult> {
     throw error;
   }
   if (!user?.passwordHash) return { success: false, error: INVALID_LOGIN };
+  const appealCompany = await withAuthUser(email, (tx) => tx.company.findUnique({
+    where: { id: user.companyId }, select: { approvalStatus: true, archivedAt: true },
+  }));
+  const appeal = appealCompany && availableAppeal({ userStatus: user.status, role: user.role,
+    companyStatus: appealCompany.approvalStatus, archivedAt: appealCompany.archivedAt });
+  if (appeal) return { success: false, appealAvailable: true, error: appeal === "COMPANY"
+    ? "El acceso de tu empresa está suspendido o dado de baja. Puedes solicitar una revisión a KR System."
+    : "Tu cuenta está suspendida. Puedes solicitar una revisión a KR System." };
   if (user.status === "PENDING") return { success: false, error: "La solicitud de tu empresa está pendiente de aprobación por KR System." };
   if (user.status !== "ACTIVE") return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
 
@@ -287,7 +297,9 @@ export async function login(formData: FormData): Promise<LoginResult> {
     return { company, tenantUser, branchId, availableBranch: !branchId || branches.some((branch) => branch.id === branchId), hasAccess };
   });
   if (!context.company || context.company.approvalStatus !== "APPROVED") {
-    return { success: false, error: "La solicitud de tu empresa todavía espera aprobación por KR System." };
+    return { success: false, error: context.company?.approvalStatus === "SUSPENDED"
+      ? "El acceso de tu empresa está bloqueado. Su gerente puede solicitar una revisión a KR System."
+      : "La solicitud de tu empresa todavía espera aprobación por KR System." };
   }
   if (!context.tenantUser) return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
   if (!context.hasAccess) return { success: false, error: "Tu cuenta todavía no tiene un módulo autorizado. Contacta al administrador de tu empresa." };
@@ -297,6 +309,35 @@ export async function login(formData: FormData): Promise<LoginResult> {
   await clearInvexPlatformAdminCookie();
   await clearAttempts("login-email", email);
   return { success: true, destination: "/" };
+}
+
+export async function requestInvexAccessAppeal(formData: FormData): Promise<ActionResult> {
+  const email = normalizeEmail(formData.get("email"));
+  const password = String(formData.get("password") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!validEmail(email) || !password || password.length > 128 || !validAppealReason(reason)) {
+    return { success: false, error: "Revisa tus credenciales y escribe un motivo de 10 a 1000 caracteres." };
+  }
+  const ip = await requestIp();
+  if (!await consumeAttempt("appeal-ip", ip, 30) || !await consumeAttempt("appeal-email", email, 8)) {
+    return { success: false, error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo." };
+  }
+  const user = await withAuthUser(email, (tx) => tx.user.findFirst({
+    where: { email, passwordHash: { not: null } }, select: { id: true, passwordHash: true },
+  }));
+  try {
+    const verified = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user?.passwordHash || !verified) return { success: false, error: INVALID_LOGIN };
+    const passwordHash = user.passwordHash;
+    await withAuthUser(email, (tx) => createAccessAppeal(tx, { email, userId: user.id, passwordHash, reason }));
+    return { success: true };
+  } catch (error) {
+    if (error instanceof AppealError || error instanceof PasswordCapacityError) return { success: false, error: error.message };
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    if (code === "P2002") return { success: false, error: "Ya hay una apelación pendiente de revisión." };
+    console.error("Invex appeal submission failed", { code });
+    return { success: false, error: "No pudimos enviar la apelación. Intenta de nuevo." };
+  }
 }
 
 function rolePermissions(formData: FormData): string[] | null {

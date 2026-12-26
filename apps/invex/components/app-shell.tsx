@@ -28,6 +28,7 @@ export function AppShell({ session, children }: { session: InvexSession; active:
 export function PlatformShell({ admin, children }: { admin: InvexPlatformAdmin; children: ReactNode }) {
   const items: NavItem[] = [
     { href: "/admin/aprobaciones", label: "Aprobaciones", icon: "approvals", group: "Plataforma" },
+    { href: "/admin/apelaciones", label: "Apelaciones", icon: "approvals", group: "Plataforma" },
     { href: "/admin/empresas", label: "Empresas", icon: "companies", group: "Plataforma" },
     { href: "/admin/historial", label: "Historial de empresas", icon: "history", group: "Plataforma" },
   ];

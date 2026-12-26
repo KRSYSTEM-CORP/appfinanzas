@@ -54,3 +54,15 @@ export function sendInvexApprovalNotice(to: string, companyName: string, approve
     </div>
   `);
 }
+
+export function sendInvexAppealNotice(to: string, companyName: string, approved: boolean, reason: string): Promise<boolean> {
+  return send(to, "Respuesta a tu apelación — Invex", `
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#20242b">
+      <p style="font-size:13px;font-weight:700;color:#315e7a">INVEX · KR SYSTEM</p>
+      <h1 style="font-size:22px">Apelación ${approved ? "aprobada" : "rechazada"}</h1>
+      <p>KR System revisó la apelación de <strong>${escapeHtml(companyName)}</strong>.</p>
+      <p>Respuesta: ${escapeHtml(reason)}</p>
+      <p><a href="https://invex.krsystem-corp.com/login">Abrir Invex</a></p>
+    </div>
+  `);
+}
