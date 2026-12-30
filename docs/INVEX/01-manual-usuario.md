@@ -116,7 +116,7 @@ Mientras esperas, no tendrás acceso al almacén ni a otros módulos. Una empres
 
 ## Orden de compra desde factura
 
-En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer el proveedor, RIF, dirección fiscal, fecha, número de factura, número de control, descripciones y cantidades. Revisa los campos y selecciona el producto del catálogo para cada línea que no coincida exactamente. Los datos ilegibles quedan para completar manualmente. La fecha de compra es independiente.
+En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer el proveedor, RIF, dirección fiscal, fecha, número de factura, número de control, descripciones y cantidades. Revisa los campos y selecciona el producto del catálogo para cada línea que no coincida exactamente. Los datos ilegibles quedan para completar manualmente. La lectura identifica filas con descripción y cantidad, y excluye secciones como tipo de cambio, fecha de tasa, comentarios, observaciones y totales. La fecha de compra es independiente. Si la tabla no se reconoce, agrega las líneas manualmente y verifica sus cantidades antes de guardar.
 
 Cada producto aparece en una fila con su descripción, producto del catálogo, cantidad y botón para eliminar. En pantallas estrechas puedes deslizar la fila horizontalmente. Al leer o editar una descripción, INVEX busca productos similares en la sucursal. Selecciona automáticamente una coincidencia exacta de nombre o SKU cuando es única y la marca con ✓. Las coincidencias aproximadas se ofrecen para selección manual. La cantidad se completa cuando se reconoce en la factura.
 
