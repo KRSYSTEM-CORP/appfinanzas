@@ -76,7 +76,7 @@ export function canAccess(session: AccessSubject, rule: AccessRule): boolean {
 export type ModuleAccess = { id: string; label: string; href: string; rule: AccessRule };
 
 export const MODULE_ACCESS: ModuleAccess[] = [
-  { id: "home", label: "Inicio", href: "/home", rule: { kind: "manager" } },
+  { id: "home", label: "Dashboard", href: "/home", rule: { kind: "manager" } },
   { id: "pos", label: "POS", href: "/pos", rule: { kind: "section", sections: ["pos"] } },
   { id: "inventory", label: "Inventario", href: "/inventory", rule: { kind: "section", sections: ["inventory"] } },
   { id: "quotes", label: "Presupuestos", href: "/quotes/history", rule: { kind: "section", sections: ["quotes"] } },

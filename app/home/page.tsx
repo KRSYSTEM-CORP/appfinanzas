@@ -149,7 +149,7 @@ export default async function BusinessHome({
       <header className="flex flex-col gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">{eyebrow}</p>
-          <h1 className="mt-1 kr-h1 md:text-4xl">Inicio</h1>
+          <h1 className="mt-1 kr-h1 md:text-4xl">Dashboard</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DateRangeSwitcher selection={range} />

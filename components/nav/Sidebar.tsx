@@ -23,7 +23,7 @@ type NavItem = { key: string; href: string; label: string; section?: string; ico
 // Suscripción mensual, Nómina, Plataforma) sigue existiendo, enlazado desde Administración o
 // Ajustes y desde el buscador (Ctrl K).
 const MODULES: NavItem[] = [
-  { key: "inicio", href: "/home", label: "Inicio", icon: "home", group: "Operación" },
+  { key: "inicio", href: "/home", label: "Dashboard", icon: "home", group: "Operación" },
   { key: "pos", href: "/pos", label: "POS", section: "pos", icon: "pos", group: "Operación" },
   { key: "inv", href: "/inventory", label: "Inventario", section: "inventory", icon: "box", group: "Operación" },
   { key: "pre", href: "/quotes/history", label: "Presupuestos", section: "quotes", icon: "book", group: "Operación" },
