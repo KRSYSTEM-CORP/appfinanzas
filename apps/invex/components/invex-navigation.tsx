@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, Boxes, Check, ChevronDown,
@@ -10,8 +10,7 @@ import {
 } from "lucide-react";
 import { InvexLogo } from "@/components/invex-logo";
 
-export type NavIcon = "home" | "warehouse" | "orders" | "in" | "out" | "codes" | "reports" | "team" | "approvals" | "history" | "companies";
-export type NavItem = { href: string; label: string; icon: NavIcon; group: string };
+import type { NavIcon, NavItem } from "@/lib/invex-navigation";
 const icons = {
   home: Home, warehouse: Boxes, orders: ClipboardList, in: ArrowDownToLine,
   out: ArrowUpFromLine, codes: Barcode, reports: BarChart3, team: UsersRound,
@@ -60,22 +59,21 @@ function Modal({ title, open, onClose, children }: { title: string; open: boolea
   </dialog>;
 }
 
-export function InvexFrame({ items, company, branch, person, role, logoutAction, children, canScan = false }: {
+export function InvexFrame({ items, company, branch, person, role, logoutAction, children, scanItems = [] }: {
   items: NavItem[]; company: string; branch: string; person: string; role: string;
-  logoutAction: () => Promise<void>; children: ReactNode; canScan?: boolean;
+  logoutAction: () => Promise<void>; children: ReactNode; scanItems?: NavItem[];
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [modal, setModal] = useState<"search" | "more" | null>(null);
+  const [modal, setModal] = useState<"search" | "more" | "scan" | null>(null);
   const [query, setQuery] = useState("");
   const isActive = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
   const groups = [...new Set(items.map((item) => item.group))];
   const initials = person.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "I";
+  const canScan = scanItems.length > 0;
   const mobileItems = [
     items.find((item) => item.icon === "home"),
-    items.find((item) => item.icon === "warehouse"),
-    canScan ? undefined : items.find((item) => item.icon === "approvals" || item.icon === "codes"),
-    items.find((item) => item.icon === "out"),
+    items.find((item) => item.icon === "warehouse") ?? items.find((item) => item.icon === "in"),
+    items.find((item) => item.icon === "out") ?? items.find((item) => item.icon === "codes" || item.icon === "approvals"),
   ].filter((item): item is NavItem => Boolean(item));
   const searchItems = items.filter((item) => item.label.toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
   const inventory = items.find((item) => item.icon === "warehouse");
@@ -92,7 +90,13 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
   }, []);
 
   function startMobileScan() {
-    router.push("/salidas?escanear=1");
+    // Draft panels mark their section only while the document is editable.
+    // Keep the current route and draft when requesting the camera.
+    if (document.querySelector("[data-invex-camera-context]")) {
+      window.dispatchEvent(new Event("invex:open-camera"));
+      return;
+    }
+    setModal("scan");
   }
 
   function navLink(item: NavItem, mobile = false) {
@@ -136,9 +140,17 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     <nav aria-label="Navegación móvil" className="invex-mobile-nav">
       {mobileItems.slice(0, 2).map((item) => navLink(item, true))}
       {canScan && <button type="button" className="invex-mobile-link invex-scan-action" onClick={startMobileScan}><span><ScanLine size={21} /></span>Escanear</button>}
-      {mobileItems.slice(2, canScan ? 3 : 4).map((item) => navLink(item, true))}
+      {mobileItems.slice(2).map((item) => navLink(item, true))}
       <button type="button" className="invex-mobile-link" onClick={() => setModal("more")}><MoreHorizontal size={22} />Más</button>
     </nav>
+    <Modal title="Escanear" open={modal === "scan"} onClose={() => setModal(null)}>
+      <p className="text-sm text-ink-muted">Elige la operación para continuar.</p>
+      <div className="invex-dialog-links">{scanItems.map((item) =>
+        <Link key={item.href} href={item.href} onClick={() => setModal(null)}>
+          <NavGlyph name={item.icon} size={18} />{item.label}
+        </Link>
+      )}</div>
+    </Modal>
     <Modal title="Buscar" open={modal === "search"} onClose={() => setModal(null)}>
       <label className="invex-search-field"><Search size={18} /><span className="sr-only">Buscar módulos o productos</span>
         <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Módulo o producto" />

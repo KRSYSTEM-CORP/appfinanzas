@@ -59,6 +59,7 @@ const mocks = {
   "@/lib/warehouse-idempotency": {},
   "@/lib/product-intent": {},
   "@/lib/admin-auth": {},
+  "@/lib/access-appeal-store": { AppealError: class extends Error {}, createAccessAppeal: forbidden },
   "@/lib/db-context": {
     withAuthUser: (email, fn) => scoped("invex_auth", [["app.user_email", email]], fn),
     withSignupContext: (ctx, fn) => scoped("invex_signup", [
@@ -78,7 +79,7 @@ let actions;
 try {
   Module._load = function (request, ...rest) {
     if (Object.hasOwn(mocks, request)) return mocks[request];
-    if (["@/lib/company-contact", "@/lib/signup-challenge", "@/lib/signup-owner"].includes(request)) {
+    if (["@/lib/company-contact", "@/lib/signup-challenge", "@/lib/signup-owner", "@/lib/access-appeal-policy"].includes(request)) {
       return compile(request.split("/").at(-1));
     }
     return originalLoad.call(this, request, ...rest);

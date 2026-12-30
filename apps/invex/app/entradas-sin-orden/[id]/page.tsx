@@ -47,7 +47,7 @@ export default async function ManualReceiptDetail({ params, searchParams }: {
       </div>
       {data.status === "DRAFT" && data.items.length > 0 && <ConfirmMovement kind="entrada sin orden" id={data.id} />}
     </section>
-    {data.status === "DRAFT" && <section className="mt-5"><ReceiptScanPanel receiptId={data.id} products={data.choices} mode="manual" initialCode={data.initialCode} /></section>}
+    {data.status === "DRAFT" && <section data-invex-camera-context className="mt-5"><ReceiptScanPanel savedIds={data.items.map(item => item.id)} actor={session.userId} receiptId={data.id} products={data.choices} mode="manual" initialCode={data.initialCode} /></section>}
     <section className="mt-5 overflow-hidden rounded-[22px] border border-line bg-surface">
       <div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5"><span className="grid size-9 place-items-center rounded-xl bg-brand/10 text-brand"><PackageCheck className="size-4" /></span><div><h2 className="text-sm font-semibold">Productos escaneados</h2><p className="mt-0.5 text-[10px] text-ink-muted">{data.items.length} lecturas · se suman al confirmar</p></div></div>
       {!data.items.length ? <p className="px-5 py-8 text-xs text-ink-muted">Escanea el código de barras de cada producto.</p> : <div className="divide-y divide-line">{data.items.map((item) =>

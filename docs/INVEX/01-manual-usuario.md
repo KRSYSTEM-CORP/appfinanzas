@@ -28,6 +28,22 @@ La opción depende del navegador y del dispositivo. La instalación crea un acce
 - Si una lista tiene varias páginas, usa **Anterior** y **Siguiente** para consultar registros más antiguos. Los filtros de búsqueda se conservan al cambiar de página.
 - Los módulos visibles dependen del rol asignado por el administrador de la empresa. Si falta uno, solicita la revisión de permisos.
 
+### Navegación y escaneo en el teléfono
+
+- El menú muestra los módulos habilitados para tu perfil. Almacén permite consultar existencias y preparar salidas. Compras permite recibir con orden o sin orden. El acceso a códigos permite consultar el catálogo según los permisos asignados.
+- Dentro de un borrador de entrada o salida, pulsa **Escanear** para abrir la cámara del formulario actual. La operación permanece en el mismo borrador.
+- Fuera de un borrador, **Escanear** muestra las operaciones disponibles para tu perfil. Para una salida, elige el almacén y crea o retoma un borrador.
+- Sin una sucursal activa no se muestra el acceso rápido de escaneo. Los permisos se comprueban también al acceder a las operaciones en el servidor.
+
+### Revisar varias lecturas en un borrador
+
+1. En PC, el lector USB o Bluetooth debe actuar como teclado y terminar cada lectura con Enter. Vuelve al campo del lector con F2. Puedes seguir leyendo mientras hay una consulta pendiente. Dos disparos del mismo código cuentan como dos lecturas.
+2. En móvil, mantén el código estable hasta que cambie el contador. En una misma sesión de cámara cada código se incorpora una vez. Para repetirlo, enfoca el código y pulsa **Otra unidad del mismo código**. Si la cámara no está disponible, cierra la vista e introduce el código en el campo de lectura.
+3. Pulsa **Revisar lecturas** y comprueba el producto y la presentación. Usa **+**, **−** o toca la cantidad para abrir el teclado numérico y editar decimales. La pistola no escribe en la cantidad. Al introducir un lote con teclado, termina la edición antes de seguir escaneando. En PC, usa F2 para volver al lector.
+4. Elige la ubicación en una salida, o completa lote y vencimiento en una entrada si corresponde. Pulsa **Agregar** para guardar la línea en el borrador, o **Descartar lectura** si no corresponde. La cola y el borrador admiten hasta 200 lecturas cada uno. Revisa el aviso si se alcanza el límite.
+5. Si se corta la red, mantén la pestaña abierta y usa **Reintentar consulta** o **Verificar y reintentar**. No crees otro borrador. Si recargas en la misma pestaña, se recuperan las lecturas pendientes cuando el almacenamiento de sesión está disponible. Antes de cambiar de equipo o cerrar la pestaña, resuelve todas las lecturas.
+6. Mientras quede un código parcial o una lectura pendiente en esta pestaña, la confirmación del documento estará bloqueada. Revisa las líneas guardadas antes del cierre. La salida sigue requiriendo la firma del receptor.
+
 ## Órdenes de compra y entradas
 
 1. Con permiso de compras, entra en **Órdenes de compra** y elige **Nueva orden**.
@@ -44,8 +60,8 @@ Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdene
 
 ## Salidas y firma
 
-1. Pulsa **Escanear** y selecciona el almacén y **Nueva salida**.
-2. Confirma la selección. El lector se abre automáticamente. Usa **Terminar escaneo** para cerrar la cámara cuando hayas agregado los productos. Escanea cada producto con la cámara o el lector físico.
+1. Pulsa **Escanear → Preparar salida** y selecciona el almacén y **Nueva salida**.
+2. Confirma la selección. El lector se abre automáticamente. Pulsa **Revisar lecturas** para cerrar la cámara y revisar la cola. Escanea cada producto con la cámara o el lector físico.
 3. Indica la cantidad de cada presentación y la ubicación. Agrega los productos necesarios y revisa el detalle.
 4. Pulsa **Confirmar salida**. Escribe el nombre de quien retira la mercancía y solicita su firma en la pantalla. Si hace falta, limpia el espacio y vuelve a firmar.
 5. Confirma la salida firmada. Las existencias se descuentan al guardar la confirmación.

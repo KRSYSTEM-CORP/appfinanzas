@@ -27,3 +27,13 @@ La cámara física, la entrega real de correos, Turnstile y el almacenamiento
 R2 requieren verificación adicional con dispositivos o servicios autorizados.
 El recorrido de producción sin sesión no demuestra el funcionamiento de cada
 operación autenticada en producción.
+
+## Módulo 1 · Captura segura
+
+En un entorno aislado, preparar dos productos con códigos distintos, una orden que incluya ambos y borradores para salida, recepción con orden y entrada manual. Probar con empresa y sucursal de prueba.
+
+- PC de 1366 px. Leer dos códigos con sufijo Enter durante la consulta, abrir el teclado de cantidad y leer un tercero. Verificar el orden y la cantidad inicial de una presentación. Repetir con foco en lote y comprobar su conservación. Probar F2, descartes y la recuperación al recargar.
+- Móvil con cámara virtual o dispositivo real. En cada borrador, pulsar Escanear, mantener un código fijo, mostrar otro y volver al primero. Comprobar dos lecturas y que **Otra unidad** añada exactamente una más. Verificar liberación de cámara, permiso denegado y captura manual.
+- Agregar dos presentaciones, descartar la lectura central y agregar una de la última. Confirmar dos líneas con las cantidades correctas, bloqueo de cierre mientras haya pendientes y ningún movimiento de stock antes de confirmar.
+- Interrumpir la respuesta local de una línea después del guardado. Verificar que el reintento de una cantidad decimal con lote conserva el identificador y produce una sola línea. Confirmar una salida con firma y verificar un solo movimiento.
+- Verificar la cola con 100 lecturas consecutivas y comprobar permisos por perfil. Ejecutar desde apps/invex `node --experimental-strip-types --test tests/*.test.mjs`, tipos, ESLint y compilación.

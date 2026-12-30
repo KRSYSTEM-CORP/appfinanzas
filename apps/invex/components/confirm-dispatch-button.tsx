@@ -1,5 +1,6 @@
 "use client";
 
+import { usePendingScans } from "@/components/use-draft-scans";
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, LoaderCircle } from "lucide-react";
@@ -8,6 +9,7 @@ import { type DispatchSignature, validateDispatchSignature } from "@/lib/dispatc
 import { confirmDispatch } from "@/lib/warehouse-actions";
 
 export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
+  const scansPending = usePendingScans(dispatchId);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const router = useRouter();
@@ -17,6 +19,7 @@ export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
   const [pending, startTransition] = useTransition();
   const [done, setDone] = useState(false);
   function confirm() {
+    if (scansPending || pending || done) return;
     setError("");
     if (recipientName.trim().length < 2 || !validateDispatchSignature(signature)) {
       setError("Escribe el nombre de quien retira y dibuja su firma.");
@@ -33,9 +36,9 @@ export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
     });
   }
   return <>
-    <button type="button" disabled={pending || done} onClick={() => { setError(""); dialog.current?.showModal(); }}
+    <button type="button" disabled={pending || done || scansPending} title={scansPending ? "Resuelve las lecturas pendientes" : undefined} onClick={() => { setError(""); dialog.current?.showModal(); }}
       className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:opacity-60">
-      <Check size={16} />{done ? "Salida confirmada" : "Confirmar salida"}
+      <Check size={16} />{done ? "Salida confirmada" : scansPending ? "Lecturas pendientes" : "Confirmar salida"}
     </button>
     <dialog ref={dialog} className="invex-dialog" aria-labelledby={titleId} onCancel={(event) => { if (pending) event.preventDefault(); }}
       onClick={(event) => { if (event.target === event.currentTarget && !pending) dialog.current?.close(); }}>
