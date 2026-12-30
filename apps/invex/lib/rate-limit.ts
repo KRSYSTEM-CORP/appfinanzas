@@ -35,3 +35,21 @@ export async function clearRateLimit(scope: string, identifier: string): Promise
     await tx.loginAttempt.deleteMany({ where: { key } });
   });
 }
+
+/** Reserve one attempt. A successful check may remove only its own reservation. */
+export async function reserveRateLimitAttempt(scope:string, identifier:string, maxAttempts:number, windowMs:number):Promise<string|null> {
+  const key=rateLimitKey(scope,identifier);
+  return withAuthLoginKey(key,async tx=>{
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    const cutoff=new Date(Date.now()-windowMs);
+    await tx.loginAttempt.deleteMany({where:{key,createdAt:{lt:cutoff}}});
+    if(await tx.loginAttempt.count({where:{key,createdAt:{gte:cutoff}}})>=maxAttempts)return null;
+    return (await tx.loginAttempt.create({data:{key},select:{id:true}})).id;
+  });
+}
+export async function releaseRateLimitAttempt(scope:string,identifier:string,id:string):Promise<void> {
+  const key=rateLimitKey(scope,identifier);
+  await withAuthLoginKey(key,async tx=>{
+    await tx.loginAttempt.deleteMany({where:{id,key}});
+  });
+}

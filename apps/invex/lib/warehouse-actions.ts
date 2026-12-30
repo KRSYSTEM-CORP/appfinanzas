@@ -160,8 +160,15 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
   const supplierName = text(formData.get("supplierName"), 160);
   const orderDateText = text(formData.get("orderDate"), 10);
   const invoiceReference = text(formData.get("invoiceReference"), 100) || null;
+  const controlNumber = text(formData.get("controlNumber"),100) || null;
+  const invoiceDateText = text(formData.get("invoiceDate"),10);
+  const invoiceDate = invoiceDateText ? new Date(invoiceDateText+"T00:00:00Z") : null;
+  if (invoiceDateText && (!invoiceDate || Number.isNaN(invoiceDate.getTime()) || invoiceDate.toISOString().slice(0,10)!==invoiceDateText)) return {ok:false,error:"Fecha de factura no válida."};
+  const descriptions = formData.getAll("invoiceDescription").map(v=>typeof v==="string"?v.trim().slice(0,500):"");
   const notes = text(formData.get("notes"), 2000) || null;
   const productIds = formData.getAll("productId").filter((value): value is string => typeof value === "string");
+  const descriptionByProduct = new Map<string,string>();
+  productIds.forEach((id,i)=>{const d=descriptions[i];if(d) descriptionByProduct.set(id,[descriptionByProduct.get(id),d].filter(Boolean).join(" · ").slice(0,500));});
   const quantityInputs = formData.getAll("quantity").filter((value): value is string => typeof value === "string");
   const orderDate = dateOnly(orderDateText);
 
@@ -190,18 +197,18 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${orderNumber}`);
       const previous = await tx.invexPurchaseOrder.findFirst({
         where: { companyId: session.companyId, branchId, orderNumber },
-        select: { id: true, createdById: true, supplierName: true, orderDate: true, invoiceReference: true, notes: true },
+        select: { id: true, createdById: true, supplierName: true, orderDate: true, invoiceReference: true, controlNumber: true, invoiceDate: true, notes: true },
       });
       if (previous) {
         const previousItems = await tx.invexPurchaseOrderItem.findMany({
           where: { companyId: session.companyId, branchId, purchaseOrderId: previous.id },
-          select: { productId: true, quantityOrdered: true },
+          select: { productId: true, quantityOrdered: true, invoiceDescription: true },
         });
         const sameItems = previousItems.length === combined.size && previousItems.every((item) =>
-          combined.has(item.productId) && new Prisma.Decimal(item.quantityOrdered).equals(decimalFromMilli(combined.get(item.productId)!)));
+          combined.has(item.productId) && (item.invoiceDescription ?? "") === (descriptionByProduct.get(item.productId) ?? "") && new Prisma.Decimal(item.quantityOrdered).equals(decimalFromMilli(combined.get(item.productId)!)));
         if (previous.createdById !== actor.id || previous.supplierName !== supplierName ||
           previous.orderDate.toISOString().slice(0, 10) !== orderDateText ||
-          previous.invoiceReference !== invoiceReference || previous.notes !== notes || !sameItems) {
+          previous.invoiceReference !== invoiceReference || previous.controlNumber !== controlNumber || (previous.invoiceDate?.toISOString().slice(0,10) ?? "") !== invoiceDateText || previous.notes !== notes || !sameItems) {
           throw new WarehouseError("Este intento ya guardó una orden diferente. Revisa el historial antes de crear otra.");
         }
         return previous.id;
@@ -216,6 +223,8 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
           supplierName,
           orderDate,
           invoiceReference,
+          controlNumber,
+          invoiceDate,
           notes,
           createdById: actor.id,
         },
@@ -229,6 +238,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
             purchaseOrderId: order.id,
             productId: product.id,
             productName: product.name,
+            invoiceDescription: descriptionByProduct.get(product.id) || null,
             sku: product.sku,
             quantityOrdered: decimalFromMilli(combined.get(product.id)!),
           },

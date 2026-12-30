@@ -95,3 +95,9 @@ La captura no altera permisos, políticas de lotes, cálculos ni firmas. Este ca
 La migración aditiva `20261230010000_invex_dispatch_lots` corresponde únicamente a `kr_invex`. Preparar las imágenes de aplicación y migración, verificar el respaldo en formato personalizado, comprobar que solo falta esta migración y aplicarla con el rol de migración de INVEX. Comprobar la política de aislamiento y activar la aplicación de inmediato. Verificar salud e inicio de sesión.
 
 La versión anterior desconoce las reservas. Si se revierte solo la imagen, la base impedirá confirmar salidas con el cliente anterior. Mantener las confirmaciones en pausa hasta recuperar una versión compatible. Conservar el detalle de lotes y el respaldo. Los plazos se evalúan en cada consulta sin tarea programada.
+
+## Perfiles y facturas
+
+La migración aditiva `20261230020000_invex_profiles_invoices` añade la configuración de acceso compartido y los campos de factura. El acceso compartido permanece desactivado para empresas existentes hasta que un administrador lo active. Antes de publicar, respalda únicamente `kr_invex`, verifica el respaldo y aplica la migración con autorización del propietario.
+
+La imagen de aplicación incluye los recursos locales de reconocimiento en español. Comprueba la lectura de un PDF con texto, un PDF escaneado y una foto en un entorno de pruebas. La carga privada del archivo requiere la configuración R2 existente.

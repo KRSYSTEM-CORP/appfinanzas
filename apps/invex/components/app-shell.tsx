@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { InvexFrame } from "@/components/invex-navigation";
 import { invexNavigation, type NavItem } from "@/lib/invex-navigation";
+import { ProfileAutoLock } from "@/components/profile-auto-lock";
+import { switchProfileAndRedirect } from "@/lib/profile-actions";
 import { logout, logoutInvexPlatformAdmin } from "@/lib/actions";
 import type { InvexSession } from "@/lib/auth";
 import type { InvexPlatformAdmin } from "@/lib/admin-auth";
@@ -9,7 +11,7 @@ export function AppShell({ session, children }: { session: InvexSession; active:
   const { items, scanItems } = invexNavigation(session);
   return <InvexFrame items={items} company={session.companyName} branch={session.branchName ?? "Todas las sucursales"}
     person={session.displayName} role={session.roleName ?? (session.canManagePurchases ? "Administrador" : "Almacenista")}
-    logoutAction={logout} scanItems={scanItems}>{children}</InvexFrame>;
+    switchAction={session.sharedProfiles ? switchProfileAndRedirect : undefined} logoutAction={logout} scanItems={scanItems}>{session.sharedProfiles && <ProfileAutoLock />}{children}</InvexFrame>;
 }
 
 export function PlatformShell({ admin, children }: { admin: InvexPlatformAdmin; children: ReactNode }) {

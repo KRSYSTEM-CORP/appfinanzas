@@ -59,9 +59,9 @@ function Modal({ title, open, onClose, children }: { title: string; open: boolea
   </dialog>;
 }
 
-export function InvexFrame({ items, company, branch, person, role, logoutAction, children, scanItems = [] }: {
+export function InvexFrame({ items, company, branch, person, role, logoutAction, switchAction, children, scanItems = [] }: {
   items: NavItem[]; company: string; branch: string; person: string; role: string;
-  logoutAction: () => Promise<void>; children: ReactNode; scanItems?: NavItem[];
+  switchAction?: () => Promise<void>; logoutAction: () => Promise<void>; children: ReactNode; scanItems?: NavItem[];
 }) {
   const pathname = usePathname();
   const [modal, setModal] = useState<"search" | "more" | "scan" | null>(null);
@@ -122,6 +122,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
         <ThemeToggle />
         <div className="invex-profile"><span className="invex-avatar">{initials}</span>
           <span className="min-w-0"><strong>{person}</strong><small>{role}</small></span>
+          {switchAction && <form action={switchAction}><button type="submit" className="invex-icon-button" aria-label="Cambiar perfil" title="Cambiar perfil"><UsersRound size={17}/></button></form>}
           <form action={logoutAction}><button type="submit" className="invex-icon-button" aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={17} /></button></form>
         </div>
       </div>
@@ -164,7 +165,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     </Modal>
     <Modal title="Más" open={modal === "more"} onClose={() => setModal(null)}>
       <div className="invex-dialog-links">{items.map((item) => navLink(item))}</div>
-      <div className="invex-more-footer"><ThemeToggle /><form action={logoutAction}><button type="submit" className="invex-theme"><LogOut size={17} />Cerrar sesión</button></form></div>
+      <div className="invex-more-footer">{switchAction && <form action={switchAction}><button className="invex-theme" type="submit"><UsersRound size={17}/>Cambiar perfil</button></form>}<ThemeToggle /><form action={logoutAction}><button type="submit" className="invex-theme"><LogOut size={17} />Cerrar sesión</button></form></div>
       <p className="mt-2 text-xs text-ink-muted"><Check size={13} className="mr-1 inline" />{person} · {role}</p>
     </Modal>
   </div>;

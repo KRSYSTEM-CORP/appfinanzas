@@ -35,3 +35,15 @@ Las cuentas y empresas de Invex se administran de forma independiente. Un mismo 
 En el panel de plataforma abre **Apelaciones**. La vista **Pendientes** muestra la empresa, el correo, el tipo de solicitud y el motivo. Revisa la identidad y el historial antes de aprobar o rechazar. Escribe una respuesta de 5 a 500 caracteres. La decisión queda registrada y se envía un aviso al correo.
 
 La aprobación de una empresa restaurada mantiene suspendidas las cuentas individuales que ya estaban bloqueadas. La aprobación de una cuenta individual solo procede si su empresa está activa. Consulta **Resueltas** para revisar decisiones anteriores.
+
+## Acceso compartido por perfiles
+
+En **Equipo y permisos**, configura un PIN único de cuatro números para la cuenta administradora de entrada y para cada operario. Puedes crear perfiles sin correo individual y asignarles un rol y una sucursal. Activa el acceso compartido desde la cuenta administradora que conservará el correo y la contraseña de entrada.
+
+Al iniciar sesión con esa cuenta aparecen los perfiles. Cada persona selecciona su icono e introduce su PIN. **Cambiar perfil** bloquea la sesión actual. Los permisos y la sucursal se comprueban en el servidor. El administrador puede restablecer un PIN o desactivar el acceso compartido. Antes de desactivarlo, revisa que las cuentas que seguirán usando acceso individual tengan contraseña propia.
+
+Los PIN tienen límite de intentos. Protege la contraseña de entrada y evita compartir los PIN personales.
+
+En equipos compartidos, la pantalla vuelve a la selección de perfiles tras aproximadamente 15 minutos sin actividad. El navegador realiza ese bloqueo. Cada sesión de perfil tiene una duración máxima de ocho horas y después requiere el correo y la contraseña de entrada.
+
+Al cambiar de perfil o cerrar sesión se invalidan las demás sesiones simultáneas de esa persona. Los intentos fallidos de PIN se limitan por perfil, empresa y dirección de conexión. Un acceso correcto conserva los fallos de otros perfiles.

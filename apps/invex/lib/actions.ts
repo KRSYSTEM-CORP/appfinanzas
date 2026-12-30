@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
+import { clearProfileTicket, setProfileTicket } from "@/lib/profile-ticket";
+import { clearSessionCookie, setSessionCookie, getSession, revokeProfileSession } from "@/lib/auth";
 import { DUMMY_PASSWORD_HASH, hashPassword, PasswordCapacityError, verifyPassword } from "@/lib/password";
 import { clearRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import { lockWarehouseOperation, operationId } from "@/lib/warehouse-idempotency";
@@ -34,7 +35,7 @@ const INVALID_LOGIN = "Correo o contraseña incorrectos.";
 
 type ActionResult = { success: boolean; error?: string };
 type SignupCodeResult = { success: true; verificationId: string; email: string } | { success: false; error: string };
-export type LoginResult = { success: true; destination: "/" | "/admin/aprobaciones" } | { success: false; error: string; appealAvailable?: boolean };
+export type LoginResult = { success: true; destination: "/" | "/admin/aprobaciones" | "/perfiles" } | { success: false; error: string; appealAvailable?: boolean };
 const COMPANY_ROLE_PERMISSIONS = new Set(["invex", "invex-purchases", "invex-codes"]);
 
 export type CreateInvexProductResult = { success: true; productId: string; barcode: string; generatedBarcode: boolean } | { success: false; error: string };
@@ -280,7 +281,7 @@ export async function login(formData: FormData): Promise<LoginResult> {
   if (user.status !== "ACTIVE") return { success: false, error: "Esta cuenta está suspendida. Contacta al administrador de tu empresa." };
 
   const context = await withTenant(user.companyId, async (tx) => {
-    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true } });
+    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true, sharedLoginUserId: true } });
     const tenantUser = await tx.user.findFirst({
       where: { id: user.id, companyId: user.companyId, status: "ACTIVE" },
       select: { role: true, roleId: true, branchId: true },
@@ -305,6 +306,16 @@ export async function login(formData: FormData): Promise<LoginResult> {
   if (!context.hasAccess) return { success: false, error: "Tu cuenta todavía no tiene un módulo autorizado. Contacta al administrador de tu empresa." };
   if (!context.availableBranch) return { success: false, error: "La sucursal asignada a tu perfil no está disponible." };
 
+  if (context.company.sharedLoginUserId) {
+    if (context.company.sharedLoginUserId !== user.id) return { success: false, error: INVALID_LOGIN };
+    const anchor = await withTenant(user.companyId, tx => tx.user.findFirst({where:{id:user.id,companyId:user.companyId,status:"ACTIVE"},select:{tokenVersion:true}}));
+    if (!anchor) return { success: false, error: INVALID_LOGIN };
+    await clearSessionCookie();
+    await setProfileTicket(user.companyId, user.id, anchor.tokenVersion);
+    await clearInvexPlatformAdminCookie();
+    await clearAttempts("login-email", email);
+    return { success: true, destination: "/perfiles" };
+  }
   await setSessionCookie({ uid: user.id, cid: user.companyId, companyName: context.company.name, bid: context.branchId });
   await clearInvexPlatformAdminCookie();
   await clearAttempts("login-email", email);
@@ -403,6 +414,8 @@ export async function updateInvexTeamUserStatus(userId: string, status: "ACTIVE"
 
   const result = await withExclusiveTenant(session, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invex-team-status:${session.companyId}`}))`;
+    const company = await tx.company.findUnique({where:{id:session.companyId},select:{sharedLoginUserId:true}});
+    if (status === "SUSPENDED" && company?.sharedLoginUserId === id) return "shared-anchor" as const;
     const target = await tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } });
     if (!target || target.status === "PENDING") return "missing" as const;
     if (status === "SUSPENDED" && target.status === "ACTIVE" && target.role === "GERENTE") {
@@ -413,6 +426,7 @@ export async function updateInvexTeamUserStatus(userId: string, status: "ACTIVE"
     return updated.count === 1 ? "ok" as const : "changed" as const;
   });
   if (result === "missing") return { success: false, error: "No encontramos esa cuenta activa." };
+  if (result === "shared-anchor") return {success:false,error:"Desactiva el acceso compartido antes de suspender la cuenta de entrada."};
   if (result === "last-manager") return { success: false, error: "Debe quedar al menos un administrador activo en la empresa." };
   if (result === "changed") return { success: false, error: "La cuenta cambió mientras guardábamos. Actualiza la página e intenta otra vez." };
   return { success: true };
@@ -428,11 +442,13 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
 
   const result = await withExclusiveTenant(session, async (tx) => {
     const [target, role, branch] = await Promise.all([
-      tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true } }),
+      tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } }),
       tx.companyRole.findFirst({ where: { id: cleanRoleId, companyId: session.companyId }, select: { id: true } }),
       tx.branch.findFirst({ where: { id: cleanBranchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
     ]);
     if (!target || target.status === "PENDING") return "missing" as const;
+    // GERENTE always has full access regardless of the custom role.
+    if (target.role === "GERENTE") return "manager" as const;
     if (!role || !branch) return "invalid-assignment" as const;
     const updated = await tx.user.updateMany({
       where: { id, companyId: session.companyId, status: target.status },
@@ -441,6 +457,7 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
     return updated.count === 1 ? "ok" as const : "changed" as const;
   });
   if (result === "missing") return { success: false, error: "No encontramos esa cuenta activa." };
+  if (result === "manager") return { success: false, error: "La cuenta administradora conserva acceso completo. No se le puede asignar un rol limitado." };
   if (result === "invalid-assignment") return { success: false, error: "El rol o la sucursal ya no están disponibles." };
   if (result === "changed") return { success: false, error: "La cuenta cambió mientras guardábamos. Actualiza la página e intenta otra vez." };
   return { success: true };
@@ -792,6 +809,9 @@ export async function reviewInvexRegistration(
 }
 
 export async function logout(): Promise<never> {
+  const session = await getSession();
+  if (session?.sharedProfiles) await revokeProfileSession(session);
+  await clearProfileTicket();
   await clearSessionCookie();
   redirect("/login");
 }

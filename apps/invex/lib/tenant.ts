@@ -27,7 +27,7 @@ export function withSignupTenant<T>(companyId: string, fn: (tx: Prisma.Transacti
 
 // Serialize authenticated operations with platform suspension and removal.
 // Unapproved accounts still use withTenant for the separate sign-in flow.
-type ActiveTenantSession = { companyId: string; userId: string; tokenVersion: number };
+type ActiveTenantSession = { companyId: string; userId: string; tokenVersion: number; sharedProfiles?: boolean };
 
 function withAuthorizedTenant<T>(
   session: ActiveTenantSession,
@@ -44,12 +44,12 @@ function withAuthorizedTenant<T>(
         hashtextextended('invex-company:' || ${session.companyId}::text, 0)
       )::text`;
     }
-    const company = await tx.company.findUnique({ where: { id: session.companyId }, select: { approvalStatus: true } });
+    const company = await tx.company.findUnique({ where: { id: session.companyId }, select: { approvalStatus: true, sharedLoginUserId: true } });
     const user = await tx.user.findFirst({
       where: { id: session.userId, companyId: session.companyId, status: "ACTIVE" },
       select: { tokenVersion: true },
     });
-    if (company?.approvalStatus !== "APPROVED" || !user || user.tokenVersion !== session.tokenVersion) {
+    if (company?.approvalStatus !== "APPROVED" || (session.sharedProfiles !== undefined && Boolean(company.sharedLoginUserId) !== session.sharedProfiles) || !user || user.tokenVersion !== session.tokenVersion) {
       throw new Error("El acceso fue suspendido o la sesión ya no está disponible. Inicia sesión de nuevo.");
     }
     return fn(tx);

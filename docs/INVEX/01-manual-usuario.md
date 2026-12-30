@@ -113,3 +113,9 @@ Las entradas confirmadas se consultan en el historial de entradas sin orden. Una
 4. KR System responderá por correo. Si aprueba la apelación, vuelve a iniciar sesión.
 
 Mientras esperas, no tendrás acceso al almacén ni a otros módulos. Una empresa restaurada conserva sus registros anteriores. Las cuentas suspendidas individualmente siguen bloqueadas hasta que se apruebe su propia apelación.
+
+## Orden de compra desde factura
+
+En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer proveedor, fecha de factura, número de factura, número de control y descripciones. Revisa los campos y selecciona el producto del catálogo y la cantidad de cada línea. Los datos ilegibles quedan para completar manualmente. La fecha de compra se conserva como campo independiente.
+
+Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Las imágenes pueden comprimirse. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.

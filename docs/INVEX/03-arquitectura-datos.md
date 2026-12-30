@@ -55,3 +55,9 @@ La revisión utiliza el rol de administración de plataforma y el mismo bloqueo 
 El borrador guarda un plazo único en `InvexDispatch.reservedUntil` (UTC). `InvexDispatchLot` enlaza cada línea con uno o varios niveles y conserva lote, ubicación, fecha y cantidad. La consulta agrupa las reservas vigentes por nivel, empresa y sucursal. Un nivel vencido o inactivo se contabiliza como bloqueado una sola vez. El reloj de PostgreSQL determina la vigencia. La fecha de Caracas determina el último día de uso.
 
 Las operaciones bloquean el documento y los productos antes de asignar existencias. Se ordena por fecha, creación e identificador, con los lotes sin fecha al final. Cada confirmación comprueba la versión de líneas y lotes, la disponibilidad tras descontar otras reservas y la coincidencia exacta del desglose. La deducción, los movimientos y la firma pertenecen a la misma transacción. Las restricciones de base de datos protegen el detalle firmado. Los documentos anteriores mantienen su historial sin reconstruir asignaciones.
+
+## Perfiles y lectura de facturas
+
+El acceso compartido se activa por empresa mediante `sharedLoginUserId`. Una sesión de selección firmada dura cinco minutos. Los PIN se verifican en el servidor con clave derivada y hash, y los intentos se limitan en la base. La sesión final identifica al usuario real y consulta sus permisos actuales. La activación invalida sesiones individuales anteriores.
+
+La lectura procesa el documento en el servidor de INVEX con extracción de texto PDF y reconocimiento local en español para imágenes y páginas escaneadas. El operador revisa los datos antes de crear la orden. Se conservan fecha y número de control de factura y la descripción revisada por producto. La asociación al catálogo es manual.
