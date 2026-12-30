@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { consumeReservation, dispatchVersion, loadLotBalances, reserveLines, ReservationError, type LotBalance } from "@/lib/dispatch-lots";
 import { revalidatePath } from "next/cache";
 import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, requireInvexWarehouse } from "@/lib/guards";
 import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationError } from "@/lib/r2";
@@ -144,7 +145,7 @@ async function resolveDefaultLocation(
 }
 
 function friendlyError(error: unknown): string {
-  if (error instanceof WarehouseError || error instanceof InvoiceFileValidationError) return error.message;
+  if (error instanceof WarehouseError || error instanceof ReservationError || error instanceof InvoiceFileValidationError) return error.message;
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
   console.error("Invex warehouse operation failed", { code: /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
   if (code === "P2002") return "El registro ya existe. Actualiza la página antes de volver a intentarlo.";
@@ -751,6 +752,62 @@ export async function createDispatch(input: { operationId: string; warehouseId?:
   }
 }
 
+export async function getDispatchBalances(dispatchId: string, productId: string): Promise<
+  { ok: true; levels: LotBalance[]; checkedAt: string } | { ok: false; error: string }
+> {
+  const session = await requireInvexWarehouse();
+  const scope = { companyId: session.companyId, branchId: branchIdOrThrow(session.branchId) };
+  try {
+    const levels = await withActiveTenant(session, async tx => {
+      const draft = await tx.invexDispatch.findFirst({ where: { ...scope, id: dispatchId, status: "DRAFT" }, select: { warehouseId: true } });
+      if (!draft) throw new WarehouseError("Esta salida ya no está disponible.");
+      return (await loadLotBalances(tx, scope, [productId])).filter(level => level.warehouseId === draft.warehouseId);
+    });
+    return { ok: true, levels, checkedAt: new Date().toISOString() };
+  } catch (error) {
+    return { ok: false, error: friendlyError(error) };
+  }
+}
+
+export async function changeDispatchReservation(dispatchId: string, version: string, action: "reserve" | "release"): Promise<ActionResult> {
+  const session = await requireInvexWarehouse();
+  const scope = { companyId: session.companyId, branchId: branchIdOrThrow(session.branchId) };
+  if (action !== "reserve" && action !== "release") return { ok: false, error: "Acción no válida." };
+  try {
+    await withActiveTenant(session, async tx => {
+      await tx.$queryRaw`SELECT id FROM "InvexDispatch" WHERE id = ${dispatchId}
+        AND "companyId" = ${scope.companyId} AND "branchId" = ${scope.branchId} FOR UPDATE`;
+      const dispatch = await tx.invexDispatch.findFirst({
+        where: { ...scope, id: dispatchId, status: "DRAFT" }, select: { id: true, warehouseId: true, reservedUntil: true },
+      });
+      if (!dispatch) throw new WarehouseError("Esta salida ya no está disponible.");
+      const items = await tx.invexDispatchItem.findMany({
+        where: { ...scope, dispatchId }, orderBy: [{createdAt:"asc"}, {id:"asc"}],
+        select: {id:true, productId:true, locationId:true, warehouseId:true, quantity:true},
+      });
+      const lots = await tx.invexDispatchLot.findMany({ where: { ...scope, dispatchId } });
+      if (!items.length || dispatchVersion(dispatch, items, lots) !== version) {
+        throw new WarehouseError("El borrador cambió. Actualiza y verifica las líneas.");
+      }
+      const ids = [...new Set(items.map(item => item.productId))];
+      const products = await lockProducts(tx, scope.companyId, scope.branchId, ids);
+      if (action === "release") {
+        await tx.invexDispatchLot.deleteMany({ where: { ...scope, dispatchId } });
+        await tx.invexDispatch.update({ where: { ...scope, id: dispatchId }, data: { reservedUntil: null } });
+      } else {
+        if (products.length !== ids.length || products.some(p => !p.isActive || !p.trackStock)) {
+          throw new WarehouseError("Revisa las líneas con productos inactivos.");
+        }
+        await reserveLines(tx, scope, dispatch, items, true);
+      }
+    });
+    revalidatePath("/inventario");
+    revalidatePath("/salidas");
+    revalidatePath(`/salidas/${dispatchId}`);
+    return {ok:true, id:dispatchId};
+  } catch (error) { return {ok:false, error:friendlyError(error)}; }
+}
+
 export async function addDispatchScan(input: { operationId: string; dispatchId: string; code: string; packageCount: string; locationId?: string }): Promise<ActionResult> {
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
@@ -766,7 +823,7 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
       `;
       const dispatch = await tx.invexDispatch.findFirst({
         where: { id: input.dispatchId, companyId: session.companyId, branchId, status: "DRAFT" },
-        select: { id: true, warehouseId: true },
+        select: { id: true, warehouseId: true, reservedUntil: true },
       });
       if (!dispatch) throw new WarehouseError("La salida no existe o ya fue confirmada.");
       const code = input.code.trim().slice(0, 128);
@@ -803,17 +860,10 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
       }
       const itemCount = await tx.invexDispatchItem.count({ where: { companyId: session.companyId, branchId, dispatchId: dispatch.id } });
       if (itemCount >= 200) throw new WarehouseError("Esta salida llegó al límite de 200 lecturas. Confirma esta salida y crea otra para continuar.");
-      const available = await tx.invexInventoryLevel.aggregate({
-        where: { companyId: session.companyId, branchId, productId: product.id, warehouseId: dispatch.warehouseId, locationId: location.id },
-        _sum: { quantity: true },
-      });
-      const alreadyDrafted = await tx.invexDispatchItem.aggregate({
-        where: { companyId: session.companyId, branchId, dispatchId: dispatch.id, productId: product.id, locationId: location.id },
-        _sum: { quantity: true },
-      });
-      const remaining = new Prisma.Decimal(available._sum.quantity ?? 0).minus(alreadyDrafted._sum.quantity ?? 0);
-      if (remaining.lt(quantity)) throw new WarehouseError(`Saldo insuficiente en esta ubicación. Disponible: ${remaining.toFixed(3)}.`);
-      await tx.invexDispatchItem.create({
+      if (itemCount && !dispatch.reservedUntil) throw new WarehouseError("Reserva primero las líneas de este borrador.");
+      const scope = { companyId: session.companyId, branchId };
+      const line = await tx.invexDispatchItem.create({
+
         data: {
           id: itemId,
           companyId: session.companyId,
@@ -829,7 +879,10 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
           productUnit: product.unit,
         },
       });
+      await reserveLines(tx, scope, dispatch, [line], false);
     });
+    revalidatePath("/inventario");
+    revalidatePath("/salidas");
     revalidatePath(`/salidas/${input.dispatchId}`);
     return { ok: true, id: input.dispatchId };
   } catch (error) {
@@ -837,7 +890,7 @@ export async function addDispatchScan(input: { operationId: string; dispatchId: 
   }
 }
 
-export async function confirmDispatch(dispatchId: string, input: { recipientName: string; signature: unknown }): Promise<ActionResult> {
+export async function confirmDispatch(dispatchId: string, input: { recipientName: string; signature: unknown; version: string }): Promise<ActionResult> {
   const session = await requireInvexWarehouse();
   const branchId = branchIdOrThrow(session.branchId);
   const recipientName = typeof input?.recipientName === "string" ? input.recipientName.trim() : "";
@@ -854,7 +907,7 @@ export async function confirmDispatch(dispatchId: string, input: { recipientName
       `;
       const dispatch = await tx.invexDispatch.findFirst({
         where: { id: dispatchId, companyId: session.companyId, branchId },
-        select: { id: true, warehouseId: true, status: true, confirmedById: true, recipientName: true, signatureData: true },
+        select: { id: true, warehouseId: true, reservedUntil: true, status: true, confirmedById: true, recipientName: true, signatureData: true },
       });
       if (!dispatch) throw new WarehouseError("La salida no existe o ya fue procesada.");
       if (dispatch.status === "CONFIRMED" && dispatch.confirmedById === session.userId &&
@@ -863,9 +916,13 @@ export async function confirmDispatch(dispatchId: string, input: { recipientName
       const items = await tx.invexDispatchItem.findMany({
         where: { companyId: session.companyId, branchId, dispatchId },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { productId: true, warehouseId: true, locationId: true, quantity: true },
+        select: { id: true, productId: true, warehouseId: true, locationId: true, quantity: true },
       });
       if (items.length === 0) throw new WarehouseError("Escanea al menos un producto antes de confirmar la salida.");
+      const lots = await tx.invexDispatchLot.findMany({ where: { companyId: session.companyId, branchId, dispatchId } });
+      if (input.version !== dispatchVersion(dispatch, items, lots)) {
+        throw new WarehouseError("El borrador cambió en otro puesto. Actualiza y revisa los lotes antes de firmar.");
+      }
       const products = await lockProducts(tx, session.companyId, branchId, items.map((item) => item.productId));
       if (products.length !== new Set(items.map((item) => item.productId)).size || products.some((product) => !product.trackStock || !product.isActive)) {
         throw new WarehouseError("Uno de los productos ya no participa en el control de existencias.");
@@ -873,47 +930,11 @@ export async function confirmDispatch(dispatchId: string, input: { recipientName
       const actor = await activeActor(tx, session);
       for (const product of products) await assertAggregateMatches(tx, { companyId: session.companyId, branchId, productId: product.id, stock: new Prisma.Decimal(product.stock) });
       const totalByProduct = new Map<string, Prisma.Decimal>();
-      const locationGroups = new Map<string, { productId: string; locationId: string; quantity: Prisma.Decimal }>();
       for (const item of items) {
         totalByProduct.set(item.productId, (totalByProduct.get(item.productId) ?? new Prisma.Decimal(0)).add(item.quantity));
-        const key = `${item.productId}\u0000${item.locationId}`;
-        const group = locationGroups.get(key);
-        if (group) group.quantity = group.quantity.add(item.quantity);
-        else locationGroups.set(key, { productId: item.productId, locationId: item.locationId, quantity: new Prisma.Decimal(item.quantity) });
       }
       const productMap = new Map(products.map((product) => [product.id, product]));
-      for (const group of locationGroups.values()) {
-        const available = await tx.invexInventoryLevel.aggregate({
-          where: { companyId: session.companyId, branchId, productId: group.productId, warehouseId: dispatch.warehouseId, locationId: group.locationId },
-          _sum: { quantity: true },
-        });
-        if (new Prisma.Decimal(available._sum.quantity ?? 0).lt(group.quantity)) throw new WarehouseError("El saldo cambió mientras se preparaba la salida. Actualiza el borrador y vuelve a escanear.");
-      }
-
-      for (const [productId, quantity] of totalByProduct) {
-        const product = productMap.get(productId)!;
-        if (new Prisma.Decimal(product.stock).lt(quantity)) throw new WarehouseError(`Existencia insuficiente de ${product.name}.`);
-      }
-      for (const group of locationGroups.values()) {
-        let remaining = group.quantity;
-        const levels = await tx.invexInventoryLevel.findMany({
-          where: { companyId: session.companyId, branchId, productId: group.productId, warehouseId: dispatch.warehouseId, locationId: group.locationId, quantity: { gt: 0 } },
-          orderBy: [{ expirationDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, quantity: true },
-        });
-        for (const level of levels) {
-          if (remaining.lte(0)) break;
-          const available = new Prisma.Decimal(level.quantity);
-          const take = available.lt(remaining) ? available : remaining;
-          const updated = await tx.invexInventoryLevel.updateMany({
-            where: { id: level.id, quantity: { gte: take } },
-            data: { quantity: { decrement: take } },
-          });
-          if (updated.count !== 1) throw new WarehouseError("El saldo de almacén cambió durante la operación; vuelve a intentarlo.");
-          remaining = remaining.minus(take);
-        }
-        if (remaining.gt(0)) throw new WarehouseError("No se pudo distribuir la salida entre los lotes disponibles.");
-      }
+      await consumeReservation(tx, { companyId: session.companyId, branchId }, dispatch, items, lots);
       for (const [productId, quantity] of totalByProduct) {
         const product = productMap.get(productId)!;
         const before = new Prisma.Decimal(product.stock);
@@ -949,7 +970,7 @@ export async function confirmDispatch(dispatchId: string, input: { recipientName
       }
       const status = await tx.invexDispatch.updateMany({
         where: { id: dispatch.id, companyId: session.companyId, branchId, status: "DRAFT" },
-        data: { status: "CONFIRMED", confirmedById: actor.id, confirmedByName: actor.name,
+        data: { status: "CONFIRMED", reservedUntil: null, confirmedById: actor.id, confirmedByName: actor.name,
           confirmedAt: new Date(), recipientName, signatureData: signature },
       });
       if (status.count !== 1) throw new WarehouseError("La salida cambió durante la confirmación. Vuelve a intentarlo.");
@@ -979,7 +1000,12 @@ export async function removeDispatchItem(dispatchId: string, itemId: string): Pr
       if (!dispatch) throw new WarehouseError("La salida ya fue confirmada o no está disponible.");
       const deleted = await tx.invexDispatchItem.deleteMany({ where: { id: itemId, companyId: session.companyId, branchId, dispatchId } });
       if (deleted.count !== 1) throw new WarehouseError("No encontramos esa línea de salida.");
+      if (!await tx.invexDispatchItem.count({ where: { companyId: session.companyId, branchId, dispatchId } })) {
+        await tx.invexDispatch.update({ where: { id: dispatchId, companyId: session.companyId, branchId }, data: { reservedUntil: null } });
+      }
     });
+    revalidatePath("/inventario");
+    revalidatePath("/salidas");
     revalidatePath(`/salidas/${dispatchId}`);
     return { ok: true, id: itemId };
   } catch (error) {

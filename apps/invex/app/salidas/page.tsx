@@ -34,16 +34,17 @@ export default async function DispatchesPage({ searchParams }: { searchParams: P
     const draftPage = pageWindow(params.borradoresPagina, draftCount, PAGE_SIZE);
     const [allWarehouses, drafts, history] = await Promise.all([
       tx.invexWarehouse.findMany({ where: scope, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true, isActive: true } }),
-      tx.invexDispatch.findMany({ where: { ...scope, status: "DRAFT" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: draftPage.skip, take: draftPage.take, select: { id: true, warehouseId: true, sequenceNumber: true } }),
+      tx.invexDispatch.findMany({ where: { ...scope, status: "DRAFT" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: draftPage.skip, take: draftPage.take, select: { id: true, warehouseId: true, sequenceNumber: true, reservedUntil: true } }),
       tx.invexDispatch.findMany({ where: { ...scope, status: "CONFIRMED" }, orderBy: [{ confirmedAt: "desc" }, { sequenceNumber: "desc" }], skip: historyPage.skip, take: historyPage.take,
         select: { id: true, sequenceNumber: true, warehouseId: true, reason: true, confirmedAt: true, createdAt: true, recipientName: true } }),
     ]);
     if (params.escanear === "1" && params.borrador && params.borrador.length <= 128 && !drafts.some((draft) => draft.id === params.borrador)) {
-      const preferred = await tx.invexDispatch.findFirst({ where: { ...scope, id: params.borrador, status: "DRAFT" }, select: { id: true, warehouseId: true, sequenceNumber: true } });
+      const preferred = await tx.invexDispatch.findFirst({ where: { ...scope, id: params.borrador, status: "DRAFT" }, select: { id: true, warehouseId: true, sequenceNumber: true, reservedUntil: true } });
       if (preferred) drafts.unshift(preferred);
     }
     return { warehouses: allWarehouses.filter((w) => w.isActive), warehouseNames: new Map(allWarehouses.map((w) => [w.id, w.name])), drafts, history, confirmedCount, draftCount, historyPage, draftPage };
   });
+  const now = new Date();
   const pageParams = { escanear: params.escanear === "1" ? "1" : undefined,
     borrador: typeof params.borrador === "string" ? params.borrador.slice(0, 128) : undefined,
     pagina: String(data.historyPage.page), borradoresPagina: String(data.draftPage.page) };
@@ -56,7 +57,8 @@ export default async function DispatchesPage({ searchParams }: { searchParams: P
     {data.drafts.length > 0 && <section className="mt-6 overflow-hidden rounded-[22px] border border-line bg-surface">
       <h2 className="border-b border-line px-5 py-4 text-sm font-semibold">Salidas pendientes</h2>
       <div className="divide-y divide-line">{data.drafts.map((draft) => <Link key={draft.id} href={`/salidas/${draft.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-surface-soft/50">
-        <span className="text-xs font-semibold">{dispatchNumberLabel(draft.sequenceNumber)} · {data.warehouseNames.get(draft.warehouseId) ?? "Almacén"}</span><span className="text-xs text-amber">Pendiente</span>
+        <span className="text-xs font-semibold">{dispatchNumberLabel(draft.sequenceNumber)} · {data.warehouseNames.get(draft.warehouseId) ?? "Almacén"}</span><span className="text-right text-xs text-ink-muted">{draft.reservedUntil
+          ? draft.reservedUntil > now ? `Reservado hasta ${date(draft.reservedUntil)}` : "Reserva vencida" : "Sin reserva"}</span>
       </Link>)}</div>
       <PageNavigation base="/salidas" params={pageParams} queryKey="borradoresPagina" page={data.draftPage.page} pages={data.draftPage.pages} label="Páginas de salidas pendientes" />
     </section>}

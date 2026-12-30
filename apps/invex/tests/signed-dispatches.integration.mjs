@@ -43,7 +43,7 @@ function compile(path) {
   return mod.exports;
 }
 const originalLoad = Module._load;
-let actions, signatureTools;
+let actions, signatureTools, lotsTools;
 try {
   Module._load = function (request, ...rest) {
     if (request === "next/cache") return { revalidatePath() {} };
@@ -54,6 +54,7 @@ try {
     if (request === "server-only") return {};
     if (request === "@/lib/db") return { getPrisma: () => runtime, getSignupPrisma: () => runtime };
     if (request === "@/lib/tenant") return compile(join(base, "lib/tenant.ts"));
+    if (request === "@/lib/dispatch-lots") return compile(join(base, "lib/dispatch-lots.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
     if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
@@ -61,6 +62,7 @@ try {
     return originalLoad.call(this, request, ...rest);
   };
   actions = compile(join(base, "lib/warehouse-actions.ts"));
+  lotsTools = compile(join(base, "lib/dispatch-lots.ts"));
   signatureTools = compile(join(base, "lib/dispatch-signature.ts"));
 } finally { Module._load = originalLoad; }
 const as = (ctx, fn) => sessions.run(ctx, fn);
@@ -119,7 +121,6 @@ test("migration numbers legacy records without inventing recipients or signature
   }
 });
 
-test("signed dispatch actions serialize confirmation, preserve snapshots and reject tampering", async () => {
   async function fixture(name) {
     const company = await db.company.create({ data: { name: name + randomUUID(), approvalStatus: "APPROVED" } });
     const branch = await db.branch.create({ data: { companyId: company.id, name: "Principal" } });
@@ -131,8 +132,10 @@ test("signed dispatch actions serialize confirmation, preserve snapshots and rej
     const barcode = randomUUID();
     await db.invexProductBarcode.create({ data: { ...scope, productId: product.id, barcode } });
     await db.invexInventoryLevel.create({ data: { ...scope, productId: product.id, warehouseId: warehouse.id, locationId: location.id, quantity: 12 } });
-    return { ctx: { ...scope, userId: user.id, tokenVersion: 0 }, warehouse, product, barcode };
+    return { scope, location, ctx: { ...scope, userId: user.id, tokenVersion: 0 }, warehouse, product, barcode };
   }
+
+test("signed dispatch actions serialize confirmation, preserve snapshots and reject tampering", async () => {
   const a = await fixture("A"), b = await fixture("B");
   const create = (ctx, warehouseId, operationId = randomUUID()) => as(ctx, () => actions.createDispatch({ operationId, warehouseId }));
   const intent = randomUUID();
@@ -148,7 +151,8 @@ test("signed dispatch actions serialize confirmation, preserve snapshots and rej
   const scan = () => as(a.ctx, () => actions.addDispatchScan({ operationId: scanId, dispatchId, code: a.barcode, packageCount: "3" }));
   (await Promise.all([scan(), scan()])).forEach(ok);
   assert.equal(await db.invexDispatchItem.count({ where: { dispatchId } }), 1);
-  const confirm = (ctx = a.ctx, input = { recipientName: "María Pérez", signature }) => as(ctx, () => actions.confirmDispatch(dispatchId, input));
+  const version = await draftVersion(dispatchId);
+  const confirm = (ctx = a.ctx, input = { recipientName: "María Pérez", signature }) => as(ctx, () => actions.confirmDispatch(dispatchId, { ...input, version }));
   bad(await confirm(b.ctx));
   bad(await confirm(a.ctx, { recipientName: "María Pérez", signature: [] }));
   (await Promise.all([confirm(), confirm()])).forEach(ok);
@@ -186,4 +190,143 @@ test("signed dispatch actions serialize confirmation, preserve snapshots and rej
     companyId: b.ctx.companyId, branchId: b.ctx.branchId, warehouseId: b.warehouse.id, reference: randomUUID(),
   } })));
 });
+async function draftVersion(dispatchId) {
+  const draft = await db.invexDispatch.findUniqueOrThrow({where:{id:dispatchId}});
+  const items = await db.invexDispatchItem.findMany({where:{dispatchId}});
+  const lots = await db.invexDispatchLot.findMany({where:{dispatchId}});
+  return lotsTools.dispatchVersion(draft, items, lots);
+}
+async function prep() {
+  const f = await fixture("Lotes");
+  function call(name,...args) { return as(f.ctx, () => actions[name](...args)); }
+  async function draft() {
+    return ok(await call("createDispatch", {operationId:randomUUID(),warehouseId:f.warehouse.id})).id;
+  }
+  async function scan(dispatchId,n,operationId=randomUUID()) {
+    return call("addDispatchScan",{operationId,dispatchId,code:f.barcode,packageCount:String(n)});
+  }
+  async function reservation(id,action) {
+    return call("changeDispatchReservation",id,await draftVersion(id),action);
+  }
+  async function confirm(id,old) {
+    return call("confirmDispatch",id,{recipientName:"Prueba de lotes",signature,version:old??await draftVersion(id)});
+  }
+  async function levels(id) {
+    return ok(await call("getDispatchBalances",id,f.product.id)).levels;
+  }
+  return {...f,call,draft,scan,reservation,confirm,levels};
+}
+
+test("60 minutos, último día válido de Caracas, FEFO, reparto por línea y firma inmutable", async () => {
+  const f=await prep();
+  const productId=f.product.id;
+  const id=await f.draft();
+  const [{today}]=await db.$queryRaw`SELECT (clock_timestamp() AT TIME ZONE 'America/Caracas')::date AS today`;
+  const locationId=f.location.id, warehouseId=f.warehouse.id;
+  await db.invexInventoryLevel.updateMany({where:{productId},data:{quantity:6}});
+  for(const [day,qty,batch] of [[-1,2,"ANTERIOR"],[0,1.5,"HOY"],[1,2.5,"MAÑANA"]]) {
+    await db.invexInventoryLevel.create({data:{...f.scope,productId,warehouseId,locationId,quantity:qty,
+      expirationDate:new Date(today.getTime()+day*86400000),batchNumber:batch,lotKey:batch}});
+  }
+  const before=await f.levels(id);
+  assert.deepEqual(before.map(l=>[l.batchNumber,l.blocked,l.available]),[
+    ["ANTERIOR",2,0],["HOY",0,1.5],["MAÑANA",0,2.5],[null,0,6]]);
+  bad(await f.scan(id,10.001));
+  assert.equal(await db.invexDispatchItem.count({where:{dispatchId:id}}),0);
+  const first=randomUUID();
+  ok(await f.scan(id,3,first));
+  const stamp=await draftVersion(id);
+  const ttl=(await db.invexDispatch.findUniqueOrThrow({where: {id}})).reservedUntil.getTime()-Date.now();
+  assert.ok(ttl>3550000 && ttl<=3601000);
+  ok(await f.scan(id,2));
+  bad(await f.confirm(id,stamp));
+  const reserved=await f.levels(id);
+  assert.deepEqual(reserved.map(l=>[l.reserved,l.available]),[[0,0],[1.5,0],[2.5,0],[1,5]]);
+  assert.equal(Number((await db.product.findUniqueOrThrow({where:{id:productId}})).stock),12);
+  const foreign=await fixture("Ajena");
+  assert.equal(await tenant(foreign.ctx.companyId,tx=>tx.invexDispatchLot.count({where:{dispatchId:id}})),0);
+  const lot=await db.invexDispatchLot.findFirstOrThrow({where:{dispatchItemId:first,batchNumber:"HOY"}});
+  assert.equal(Number(lot.quantity),1.5);
+  ok(await f.confirm(id));
+  assert.equal(await db.invexDispatchLot.count({where:{dispatchId:id}}),4);
+  await assert.rejects(db.invexDispatchLot.deleteMany({where:{dispatchId:id}}));
+  bad(await f.reservation(id,"release"));
+  assert.equal(Number((await db.product.findUniqueOrThrow({where:{id:productId}})).stock),7);
+  assert.deepEqual((await f.levels(await f.draft())).map(l=>[l.batchNumber,l.physical,l.reserved]),[["ANTERIOR",2,0],[null,5,0]]);
+});
+
+test("dos borradores simultáneos, liberación, renovación, caducidad y retirada de línea", async () => {
+  const f=await prep(), docs=await Promise.all([f.draft(),f.draft()]);
+  const results=await Promise.all(docs.map(id=>f.scan(id,8)));
+  assert.equal(results.filter(r=>r.ok).length,1);
+  const winner=docs[results.findIndex(r=>r.ok)], other=docs.find(id=>id!==winner);
+  assert.equal((await f.levels(other))[0].available,4);
+  ok(await f.reservation(winner,"release"));
+  assert.equal((await f.levels(other))[0].available,12);
+  bad(await f.confirm(winner));
+  ok(await f.scan(other,8));
+  bad(await f.reservation(winner,"reserve"));
+  await db.invexDispatch.update({where:{id:other},data:{reservedUntil:new Date(Date.now()-5000)}});
+  bad(await f.confirm(other));
+  ok(await f.reservation(winner,"reserve"));
+  bad(await f.reservation(other,"reserve"));
+  const item=await db.invexDispatchItem.findFirstOrThrow({where:{dispatchId:winner}});
+  ok(await f.call("removeDispatchItem",winner,item.id));
+  assert.equal(await db.invexDispatchLot.count({where:{dispatchId:winner}}),0);
+  ok(await f.reservation(other,"reserve"));
+  ok(await f.confirm(other));
+  const next=await f.draft();
+  assert.equal((await f.levels(next))[0].available,4);
+  assert.equal(await db.stockMovement.count({where:{productId:f.product.id}}),1);
+});
+
+test("cambio del lote antes de firmar revierte el movimiento, sin sustituciones ocultas", async () => {
+  const f=await prep(), id=await f.draft();
+  ok(await f.scan(id,3));
+  const where={productId:f.product.id};
+  await db.invexInventoryLevel.updateMany({where,data:{expirationDate:new Date("2001-01-01")}});
+  bad(await f.confirm(id));
+  bad(await f.reservation(id,"reserve"));
+  assert.equal(await db.invexDispatchLot.count({where:{dispatchId:id}}),1);
+  assert.equal(await db.stockMovement.count({where}),0);
+  assert.equal(Number((await db.invexInventoryLevel.findFirstOrThrow({where})).quantity),12);
+  assert.equal((await f.levels(id))[0].blocked,12);
+  assert.equal((await f.levels(id))[0].reserved,0);
+});
+
+test("la firma rechaza otra distribución con los mismos identificadores y plazo", async () => {
+  const f = await prep(), id = await f.draft();
+  ok(await f.scan(id, 3));
+  const previous = await draftVersion(id);
+  const where = {productId: f.product.id};
+  const original = await db.invexInventoryLevel.findFirstOrThrow({where});
+  await db.invexInventoryLevel.update({where: {id: original.id}, data: {quantity: 9}});
+  const replacement = await db.invexInventoryLevel.create({data: {
+    ...f.scope, ...where, locationId: f.location.id, warehouseId: f.warehouse.id, batchNumber: "Otro", lotKey: "Otro", quantity: 3,
+  }});
+  const lot = await db.invexDispatchLot.findFirstOrThrow({where: {dispatchId: id}});
+  await db.invexDispatchLot.deleteMany({where: {dispatchId: id}});
+  await db.invexDispatchLot.create({data: {...lot, levelId: replacement.id, batchNumber: replacement.batchNumber}});
+  bad(await f.confirm(id, previous));
+  assert.equal(await db.stockMovement.count({where}), 0);
+  ok(await f.confirm(id));
+});
+
+test("200 líneas de un producto con varios lotes y rechazo de la línea 201", async () => {
+  const f = await prep(), dispatchId = await f.draft();
+  const productId = f.product.id;
+  const barcode = await db.invexProductBarcode.findFirstOrThrow({where: {productId}});
+  const source = {...f.scope, productId, locationId: f.location.id, warehouseId: f.warehouse.id};
+  await db.invexInventoryLevel.updateMany({where: {productId}, data: {quantity: 6.025}});
+  await db.invexInventoryLevel.create({data: {...source, batchNumber: "Primero", lotKey: "Primero", quantity: 5.975, expirationDate: new Date("2099-01-01")}});
+  await db.invexDispatchItem.createMany({data: Array.from({length: 200}, () => ({
+    ...source, dispatchId, barcodeId: barcode.id, scannedCode: f.barcode, quantity: 0.05,
+  }))});
+  ok(await f.reservation(dispatchId, "reserve"));
+  assert.equal(await db.invexDispatchLot.count({where: {dispatchId}}), 201);
+  bad(await f.scan(dispatchId, 1));
+  ok(await f.confirm(dispatchId));
+  assert.equal(Number((await db.product.findUniqueOrThrow({where: {id: productId}})).stock), 2);
+});
+
 test.after(async () => { await db.$disconnect(); });

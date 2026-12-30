@@ -40,7 +40,7 @@ La opción depende del navegador y del dispositivo. La instalación crea un acce
 1. En PC, el lector USB o Bluetooth debe actuar como teclado y terminar cada lectura con Enter. Vuelve al campo del lector con F2. Puedes seguir leyendo mientras hay una consulta pendiente. Dos disparos del mismo código cuentan como dos lecturas.
 2. En móvil, mantén el código estable hasta que cambie el contador. En una misma sesión de cámara cada código se incorpora una vez. Para repetirlo, enfoca el código y pulsa **Otra unidad del mismo código**. Si la cámara no está disponible, cierra la vista e introduce el código en el campo de lectura.
 3. Pulsa **Revisar lecturas** y comprueba el producto y la presentación. Usa **+**, **−** o toca la cantidad para abrir el teclado numérico y editar decimales. La pistola no escribe en la cantidad. Al introducir un lote con teclado, termina la edición antes de seguir escaneando. En PC, usa F2 para volver al lector.
-4. Elige la ubicación en una salida, o completa lote y vencimiento en una entrada si corresponde. Pulsa **Agregar** para guardar la línea en el borrador, o **Descartar lectura** si no corresponde. La cola y el borrador admiten hasta 200 lecturas cada uno. Revisa el aviso si se alcanza el límite.
+4. Elige la ubicación en una salida, o completa lote y vencimiento en una entrada si corresponde. Pulsa **Agregar y reservar** en salidas o **Agregar** en entradas para guardar la línea en el borrador, o **Descartar lectura** si no corresponde. La cola y el borrador admiten hasta 200 lecturas cada uno. Revisa el aviso si se alcanza el límite.
 5. Si se corta la red, mantén la pestaña abierta y usa **Reintentar consulta** o **Verificar y reintentar**. No crees otro borrador. Si recargas en la misma pestaña, se recuperan las lecturas pendientes cuando el almacenamiento de sesión está disponible. Antes de cambiar de equipo o cerrar la pestaña, resuelve todas las lecturas.
 6. Mientras quede un código parcial o una lectura pendiente en esta pestaña, la confirmación del documento estará bloqueada. Revisa las líneas guardadas antes del cierre. La salida sigue requiriendo la firma del receptor.
 
@@ -62,11 +62,16 @@ Abre la orden y elige **Eliminar orden**. Confirma para retirarla de las órdene
 
 1. Pulsa **Escanear → Preparar salida** y selecciona el almacén y **Nueva salida**.
 2. Confirma la selección. El lector se abre automáticamente. Pulsa **Revisar lecturas** para cerrar la cámara y revisar la cola. Escanea cada producto con la cámara o el lector físico.
-3. Indica la cantidad de cada presentación y la ubicación. Agrega los productos necesarios y revisa el detalle.
-4. Pulsa **Confirmar salida**. Escribe el nombre de quien retira la mercancía y solicita su firma en la pantalla. Si hace falta, limpia el espacio y vuelve a firmar.
-5. Confirma la salida firmada. Las existencias se descuentan al guardar la confirmación.
+3. Indica la cantidad de cada presentación y la ubicación. Revisa el saldo libre y la guía por lote. Pulsa **Actualizar saldo** si la consulta lleva tiempo abierta. **Agregar y reservar** comprueba el saldo otra vez y aparta las unidades para esta salida.
+4. Recoge las unidades de cada lote indicado. INVEX usa primero el vencimiento más próximo, incluido el día de hoy en Caracas. Los lotes sin fecha van al final. Los vencidos quedan bloqueados aunque sigan físicamente en el almacén.
+5. Pulsa **Confirmar salida**. Escribe el nombre de quien retira la mercancía y solicita su firma en la pantalla. Si hace falta, limpia el espacio y vuelve a firmar.
+6. Confirma la salida firmada. Las existencias se descuentan al guardar la confirmación.
 
-En **Salidas**, el historial muestra el número de salida, la persona que retiró la mercancía y la fecha y hora. Abre el registro para consultar los productos, cantidades y firma. Una salida confirmada no se puede editar ni eliminar. Los registros anteriores que no tenían firma se conservan con la información disponible.
+El plazo de 60 minutos empieza con la primera reserva. Añadir líneas mantiene el plazo inicial. **Liberar reserva** conserva las líneas y devuelve el saldo a otros puestos. Al agotarse el plazo, las unidades quedan libres automáticamente. Para retomar un borrador anterior, liberado o vencido, vuelve a reservarlo. Al renovar, comprueba de nuevo los lotes sugeridos porque pueden cambiar.
+
+En **Inventario**, el saldo físico incluye las unidades bloqueadas y las reservadas. El saldo libre indica cuánto puedes preparar ahora. Una reserva de 3 sobre 12 unidades físicas con 2 vencidas deja 7 libres. Al firmar quedan 9 físicas, de las que 2 siguen bloqueadas.
+
+En **Salidas**, el historial muestra el número de salida, la persona que retiró la mercancía y la fecha y hora. Abre el registro para consultar los productos, cantidades, lotes entregados y firma. Los registros históricos conservan el detalle disponible en su fecha. Una salida confirmada no se puede editar ni eliminar. Los registros anteriores que no tenían firma se conservan con la información disponible.
 
 Si la conexión falla al confirmar, revisa el historial antes de repetir la operación.
 

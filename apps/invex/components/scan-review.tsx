@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
-import { addDispatchScan, addManualReceiptScan, addReceiptScan, recordBarcodeScan } from "@/lib/warehouse-actions";
+import { addDispatchScan, addManualReceiptScan, addReceiptScan, getDispatchBalances, recordBarcodeScan } from "@/lib/warehouse-actions";
 import type { Reading } from "@/lib/scan-queue";
+import type { LotBalance } from "@/lib/dispatch-lots";
 import { BarcodeCapture } from "@/components/barcode-capture";
 import { useDraftScans } from "@/components/use-draft-scans";
 
@@ -69,6 +70,23 @@ function ReviewLine({ onBarcode, id, mode, unknown, locations, row, change, fini
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const lookup = useRef<{ attempt: number; promise: Promise<Lookup> } | null>(null);
+  const productId = result?.ok ? result.product.id : null;
+  const [balanceAttempt, setBalanceAttempt] = useState(0);
+  const [balanceResult, setBalanceResult] = useState<{
+    key: string; result: Awaited<ReturnType<typeof getDispatchBalances>>;
+  } | null>(null);
+  const balanceKey = JSON.stringify([id, productId, balanceAttempt]);
+  useEffect(() => {
+    if (!outgoing || !productId) return;
+    let active = true;
+    getDispatchBalances(id, productId).then(value => {
+      if (active) setBalanceResult({ key: balanceKey, result: value });
+    }, () => {
+      if (active) setBalanceResult({ key: balanceKey, result: { ok: false, error: "No se pudo consultar el saldo. Reintenta." } });
+    });
+    return () => { active = false; };
+  }, [outgoing, productId, id, balanceKey]);
+
   useEffect(() => {
     let active = true;
     if (lookup.current?.attempt !== attempt) {
@@ -96,6 +114,12 @@ function ReviewLine({ onBarcode, id, mode, unknown, locations, row, change, fini
   const product = result.product;
   const factor = product.unitFactor;
   const total = new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(Number(packageCount) * factor);
+  const balance = balanceResult?.key === balanceKey ? balanceResult.result : null;
+  const locationLevels = balance?.ok ? balance.levels.filter(level => level.locationId === locationId) : [];
+  const freeMilli = locationLevels.reduce((sum, level) => sum + Math.round(level.available * 1000), 0);
+  const requestedMilli = Math.round(Math.round(Number(packageCount) * 1000) * Math.round(factor * 1000) / 1000);
+  const canReserve = Boolean(balance?.ok && Number.isFinite(requestedMilli) && requestedMilli > 0 && freeMilli >= requestedMilli);
+
   async function save() {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -139,16 +163,67 @@ function ReviewLine({ onBarcode, id, mode, unknown, locations, row, change, fini
         </label>
       </div>}
     </fieldset>
+    {outgoing && <section aria-label="Saldo previo en la ubicación" className="mt-4 rounded-xl border border-line bg-surface-soft/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Saldo en la ubicación</h3>
+        <button type="button" disabled={saving} onClick={() => setBalanceAttempt(n => n + 1)} className="min-h-10 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-brand disabled:opacity-50">Actualizar saldo</button>
+      </div>
+      {!balance ? <p role="status" className="mt-2 text-sm text-ink-muted">Consultando saldos…</p> :
+        !balance.ok ? <p role="alert" className="mt-2 text-sm text-red">{balance.error}</p> :
+          <>
+            <p className="mb-2 text-xs text-ink-muted">Consulta de las {new Date(balance.checkedAt).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour12: false })} · Caracas</p>
+            <DispatchLotGuide levels={locationLevels} requestedMilli={requestedMilli} unit={product.unit} />
+          </>}
+      {row.uncertain && <p className="mt-2 text-xs text-ink-muted">El reintento conserva el identificador de la reserva anterior.</p>}
+    </section>}
     <p className="mt-3 text-sm">Total de la lectura <strong className="tabular text-base">{total} {product.unit}</strong></p>
     {row.uncertain && !saving && <p className="mt-2 text-sm text-amber">Guardado pendiente de verificar. Se conservarán la cantidad y el identificador del intento.</p>}
     {error && <p role="alert" className="mt-2 text-sm text-red">{error}</p>}
     <div className="mt-4 flex flex-wrap justify-end gap-2">
       {!row.uncertain && cancel}
-      <button type="button" disabled={saving || packageCount.endsWith(".") || !(Number(packageCount) > 0) || (outgoing && !locationId)} onClick={save}
+      <button type="button" disabled={saving || packageCount.endsWith(".") || !(Number(packageCount) > 0) || (outgoing && (!locationId || (!row.uncertain && !canReserve)))} onClick={save}
         className="inline-flex min-h-12 grow items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50 sm:grow-0">
-        <Check size={18} />{saving ? "Agregando…" : row.uncertain ? "Verificar y reintentar" : outgoing ? "Agregar a la salida" : "Agregar a la entrada"}
+        <Check size={18} />{saving ? "Agregando…" : row.uncertain ? "Verificar y reintentar" : outgoing ? "Agregar y reservar" : "Agregar a la entrada"}
       </button>
     </div>
+  </>;
+}
+
+const formatBalance = (value: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 3 }).format(value);
+
+function suggestedLots(levels: LotBalance[], requestedMilli: number) {
+  let remaining = Number.isFinite(requestedMilli) ? Math.max(0, requestedMilli) : 0;
+  return levels.map(level => {
+    const take = Math.min(remaining, Math.max(0, Math.round(level.available * 1000)));
+    remaining -= take;
+    return { level, take };
+  });
+}
+
+function DispatchLotGuide({ levels, requestedMilli, unit }: { levels: LotBalance[]; requestedMilli: number; unit: string }) {
+  const sum = (field: "physical" | "blocked" | "reserved" | "available") =>
+    levels.reduce((total, level) => total + Math.round(level[field] * 1000), 0) / 1000;
+  const free = sum("available");
+  const guide = suggestedLots(levels, requestedMilli);
+  return <>
+    <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+      {([["Físico", "physical"], ["Bloqueado", "blocked"], ["Reservado", "reserved"], ["Libre", "available"]] as const).map(([label, field]) =>
+        <div key={field} className="rounded-lg bg-surface p-2">
+          <dt className="text-ink-muted">{label}</dt>
+          <dd className={`mt-1 font-semibold tabular ${field === "available" ? "text-green" : "text-ink"}`}>{formatBalance(sum(field))} {unit}</dd>
+        </div>)}
+    </dl>
+    {requestedMilli > Math.round(free * 1000) && <p role="status" className="mt-2 text-sm text-amber">El saldo libre no cubre esta cantidad. Ajusta la cantidad o cambia la ubicación.</p>}
+    {levels.length > 0 ? <details className="mt-2">
+      <summary className="min-h-10 cursor-pointer py-2 text-xs font-semibold text-brand">Guía por lote · vencimiento más próximo primero</summary>
+      <ul className="divide-y divide-line">{guide.map(({ level, take }) => {
+        return <li key={level.id} className="py-2 text-xs">
+          <p className="font-medium">{level.batchNumber ?? "Sin lote"} · {level.expirationDate ?? "Sin vencimiento"}</p>
+          <p className="mt-1 text-ink-muted">{level.expired ? "Vencido · bloqueado" : level.blocked > 0 ? "Bloqueado" : `Libre ${formatBalance(level.available)} ${unit}`}{take > 0 && ` · Sugerido ${formatBalance(take / 1000)} ${unit}`}</p>
+        </li>;
+      })}</ul>
+    </details> : <p className="mt-2 text-xs text-ink-muted">Sin saldos en esta ubicación.</p>}
+    <p className="mt-2 text-xs text-ink-muted">La reserva se valida al agregar la línea.</p>
   </>;
 }
 

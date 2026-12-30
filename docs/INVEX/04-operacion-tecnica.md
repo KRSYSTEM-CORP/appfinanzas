@@ -89,3 +89,9 @@ La prueba `tests/invex-navigation.test.mjs` comprueba la matriz de enlaces. Las 
 La cola se mantiene por usuario y documento en la sesión de la pestaña. Cada lectura lleva un UUID distinto, incluido el caso de dos códigos iguales. Al guardar, la interfaz conserva la carga exacta y el UUID hasta conocer el resultado. Al recargar contrasta los identificadores de la cola con las líneas devueltas por el servidor. El único origen de existencias y líneas guardadas sigue siendo PostgreSQL. El cierre se bloquea en la pestaña que contiene las lecturas pendientes. No compartir simultáneamente la preparación de un mismo documento entre pestañas o equipos.
 
 La captura no altera permisos, políticas de lotes, cálculos ni firmas. Este cambio no requiere migraciones. Los escenarios de aceptación se describen en [QA funcional](QA-FUNCIONAL.md).
+
+## Reservas de salidas
+
+La migración aditiva `20261230010000_invex_dispatch_lots` corresponde únicamente a `kr_invex`. Preparar las imágenes de aplicación y migración, verificar el respaldo en formato personalizado, comprobar que solo falta esta migración y aplicarla con el rol de migración de INVEX. Comprobar la política de aislamiento y activar la aplicación de inmediato. Verificar salud e inicio de sesión.
+
+La versión anterior desconoce las reservas. Si se revierte solo la imagen, la base impedirá confirmar salidas con el cliente anterior. Mantener las confirmaciones en pausa hasta recuperar una versión compatible. Conservar el detalle de lotes y el respaldo. Los plazos se evalúan en cada consulta sin tarea programada.

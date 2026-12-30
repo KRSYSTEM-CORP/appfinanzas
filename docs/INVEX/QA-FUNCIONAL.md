@@ -37,3 +37,10 @@ En un entorno aislado, preparar dos productos con códigos distintos, una orden 
 - Agregar dos presentaciones, descartar la lectura central y agregar una de la última. Confirmar dos líneas con las cantidades correctas, bloqueo de cierre mientras haya pendientes y ningún movimiento de stock antes de confirmar.
 - Interrumpir la respuesta local de una línea después del guardado. Verificar que el reintento de una cantidad decimal con lote conserva el identificador y produce una sola línea. Confirmar una salida con firma y verificar un solo movimiento.
 - Verificar la cola con 100 lecturas consecutivas y comprobar permisos por perfil. Ejecutar desde apps/invex `node --experimental-strip-types --test tests/*.test.mjs`, tipos, ESLint y compilación.
+
+## Módulo 2 · Lotes, preparación y firma
+
+- En PC y móvil, preparar 12 unidades físicas con 2 vencidas, 2 del lote ALFA, 4 del BETA y 4 sin fecha. Comprobar 10 libres, actualizar el saldo y rechazar 11. Reservar 3 y comprobar 7 libres, 3 reservadas y 12 físicas.
+- Liberar, volver a preparar, renovar y simular el final del plazo en la base de pruebas. Exigir una nueva preparación. Firmar 2 de ALFA y 1 de BETA. Verificar 9 físicas y las 2 vencidas intactas.
+- Comprobar la fecha de hoy en Caracas, los decimales y las reservas de 60 minutos con el servidor de datos en UTC y en Caracas. Probar dos puestos simultáneos, un cambio de lote con los mismos identificadores, reintentos, aislamiento por empresa y protección del historial.
+- Preparar 200 líneas repartidas en varios lotes. Rechazar la 201 y verificar la suma al firmar. Repetir escaneo en salidas, recepciones y entradas sin orden con teclado y cámara virtual. Usar solo datos ficticios fuera de producción.

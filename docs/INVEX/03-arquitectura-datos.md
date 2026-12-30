@@ -49,3 +49,9 @@ Los registros históricos importados antes de esta separación se conservan sin 
 Las solicitudes de recuperación se guardan en `InvexAccessAppeal`. El inicio de sesión verifica la contraseña antes de ofrecer la opción. Una apelación de empresa requiere una cuenta gerente. Una apelación individual requiere una empresa activa y un usuario suspendido.
 
 La revisión utiliza el rol de administración de plataforma y el mismo bloqueo de empresa que las operaciones de acceso. Las decisiones conservan la solicitud y el historial de auditoría. Al restaurar una empresa se invalidan las sesiones anteriores y se conservan los estados individuales.
+
+## Lotes y reservas en salidas
+
+El borrador guarda un plazo único en `InvexDispatch.reservedUntil` (UTC). `InvexDispatchLot` enlaza cada línea con uno o varios niveles y conserva lote, ubicación, fecha y cantidad. La consulta agrupa las reservas vigentes por nivel, empresa y sucursal. Un nivel vencido o inactivo se contabiliza como bloqueado una sola vez. El reloj de PostgreSQL determina la vigencia. La fecha de Caracas determina el último día de uso.
+
+Las operaciones bloquean el documento y los productos antes de asignar existencias. Se ordena por fecha, creación e identificador, con los lotes sin fecha al final. Cada confirmación comprueba la versión de líneas y lotes, la disponibilidad tras descontar otras reservas y la coincidencia exacta del desglose. La deducción, los movimientos y la firma pertenecen a la misma transacción. Las restricciones de base de datos protegen el detalle firmado. Los documentos anteriores mantienen su historial sin reconstruir asignaciones.

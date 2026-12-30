@@ -8,7 +8,7 @@ import { DispatchSignaturePad } from "@/components/dispatch-signature-pad";
 import { type DispatchSignature, validateDispatchSignature } from "@/lib/dispatch-signature";
 import { confirmDispatch } from "@/lib/warehouse-actions";
 
-export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
+export function ConfirmDispatchButton({ dispatchId, version }: { dispatchId: string; version: string }) {
   const scansPending = usePendingScans(dispatchId);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -27,7 +27,7 @@ export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
     }
     startTransition(async () => {
       try {
-        const result = await confirmDispatch(dispatchId, { recipientName, signature });
+        const result = await confirmDispatch(dispatchId, { recipientName, signature, version });
         if (!result.ok) { setError(result.error); return; }
         setDone(true); dialog.current?.close(); router.refresh();
       } catch {
@@ -37,7 +37,7 @@ export function ConfirmDispatchButton({ dispatchId }: { dispatchId: string }) {
   }
   return <>
     <button type="button" disabled={pending || done || scansPending} title={scansPending ? "Resuelve las lecturas pendientes" : undefined} onClick={() => { setError(""); dialog.current?.showModal(); }}
-      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:opacity-60">
+      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:opacity-60">
       <Check size={16} />{done ? "Salida confirmada" : scansPending ? "Lecturas pendientes" : "Confirmar salida"}
     </button>
     <dialog ref={dialog} className="invex-dialog" aria-labelledby={titleId} onCancel={(event) => { if (pending) event.preventDefault(); }}
