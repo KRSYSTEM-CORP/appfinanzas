@@ -25,10 +25,10 @@ export default async function CompaniesPage({ searchParams }: {
     <header className="mb-5"><h1 className="invex-page-title">Empresas</h1>
       <p className="mt-1 text-sm text-ink-muted">Consulta contactos, accesos e historial de cada empresa.</p></header>
     <form method="get" className="mb-5 flex flex-wrap items-center gap-2">
-      <label className="relative min-w-48 flex-1"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+      <label className="relative min-w-0 flex-[1_1_14rem]"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
         <span className="sr-only">Buscar empresa o contacto</span>
         <input name="q" type="search" maxLength={120} defaultValue={result.query} placeholder="Empresa, contacto o correo" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm" /></label>
-      <label><span className="sr-only">Estado</span><select name="status" defaultValue={result.status} className="h-11 rounded-xl border border-line bg-surface px-3 text-sm">
+      <label className="min-w-0 max-w-full"><span className="sr-only">Estado</span><select name="status" defaultValue={result.status} className="h-11 w-full max-w-full rounded-xl border border-line bg-surface px-3 text-sm">
         <option value="">Todos los estados</option>
         {Object.entries(COMPANY_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>

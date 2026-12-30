@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import styles from "./invoice-form.module.css";
 import { FileUp, LoaderCircle, Trash2 } from "lucide-react";
 import { prepareInvoiceFile, type InvoiceUploadContentType } from "@/lib/compress-invoice";
 import { emptyInvoiceFields, normalizeSupplierTaxId, validateInvoiceFields } from "@/lib/invoice-review";
@@ -46,7 +47,7 @@ export function InvoiceUpload({ purchaseOrderId, onUploaded, disabled = false }:
       const prepared = await prepareInvoiceFile(source);
       setFile(prepared.file);
       const response = await fetch("/api/invoices/extract", {
-        method: "POST", headers: { "Content-Type": prepared.file.type }, body: prepared.file,
+        method: "POST", headers: { "Content-Type": prepared.readFile.type }, body: prepared.readFile,
       });
       const result = await response.json();
       if (!response.ok || !result.fields) throw new Error(result.error || "No se pudo leer la factura.");
@@ -101,7 +102,7 @@ export function InvoiceUpload({ purchaseOrderId, onUploaded, disabled = false }:
     </div>
     {message && <p role="status" className="mt-3 text-sm text-ink-muted">{message}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-red">{error}</p>}
-    {file && <form onSubmit={save} className="mt-4 space-y-3">
+    {file && <form onSubmit={save} className={`mt-4 space-y-3 ${styles.form}`}>
       <fieldset disabled={busy || disabled} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           {([

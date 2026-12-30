@@ -18,7 +18,7 @@ export function RegistrationShell({
       <div className="grid w-full max-w-[1080px] overflow-hidden rounded-[28px] border border-line bg-surface shadow-card lg:min-h-[680px] lg:grid-cols-[.82fr_1.18fr]">
         <AuthVisual />
 
-        <section className="min-w-0 px-5 py-7 sm:px-10 sm:py-10 lg:px-12 lg:py-12">
+        <section className="invex-public-form min-w-0 px-5 py-7 sm:px-10 sm:py-10 lg:px-12 lg:py-12">
 
           <div className="mb-7 flex items-start gap-3">
             <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-brand/8 text-brand">

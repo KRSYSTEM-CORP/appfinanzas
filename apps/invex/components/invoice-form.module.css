@@ -1,0 +1,66 @@
+.form,
+.form fieldset,
+.form label {
+  min-inline-size: 0;
+}
+
+.form input:not([type="checkbox"]),
+.form select,
+.form textarea {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.form input[type="date"] {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+}
+
+.form input[type="date"]::-webkit-date-and-time-value {
+  text-align: start;
+  min-inline-size: 0;
+}
+
+.productHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.productHeader > div {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.action {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-block-size: 2.5rem;
+}
+
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.search input {
+  flex: 1 1 10rem;
+}
+
+@media (max-width: 767px) {
+  .form input:not([type="checkbox"]):not([type="file"]),
+  .form select,
+  .form textarea {
+    font-size: 16px;
+  }
+
+  .form input[type="file"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

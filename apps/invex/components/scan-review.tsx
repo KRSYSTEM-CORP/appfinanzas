@@ -34,7 +34,7 @@ export function ScanReview({ savedIds, id, actor, mode, initialCode, locations =
     window.dispatchEvent(new Event("invex:focus-scanner"));
   };
 
-  return <div className="space-y-3">
+  return <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
     {suggestion && !current && <button type="button" disabled={!ready} onClick={() => scan(suggestion, "SCANNER")} className="w-full rounded-xl border border-brand/20 bg-brand/5 px-4 py-3 text-left text-xs font-semibold text-brand">Consultar código seleccionado · {suggestion}</button>}
     <BarcodeCapture label={outgoing ? "Escanea los productos que van a salir" : "Escanea los productos que llegaron"}
       startWithCamera={startWithCamera} cameraCloseLabel="Revisar lecturas" onScan={scan}
@@ -156,6 +156,9 @@ function ReviewLine({ onBarcode, id, mode, unknown, locations, row, change, fini
         <select value={locationId} onChange={e => change({ locationId: e.target.value })} className="mt-1 block h-12 w-full rounded-xl border border-line bg-surface px-3 text-base">
           {locations.map(loc => <option key={loc.id} value={loc.id}>{loc.name} · {loc.code}</option>)}
         </select>
+        {locationId && <span className="mt-1 block break-words text-xs text-ink-muted">
+          {locations.find(loc => loc.id === locationId)?.name} · {locations.find(loc => loc.id === locationId)?.code}
+        </span>}
       </label> : <div className="grid min-w-0 gap-2 md:grid-cols-2">
         <BatchInput value={batchNumber} edit={value => change({batchNumber:value})} scan={code => onBarcode(code,"SCANNER")} />
         <label className="min-w-0 text-sm font-medium">Vencimiento
@@ -242,9 +245,9 @@ function Quantity({ value, set, label }: { value: string; set: (value: string) =
   }
   return <div className="min-w-0 text-sm font-medium">Cantidad de {label}
     <div className="mt-1 flex min-h-12 items-stretch rounded-xl border border-line">
-      <button type="button" aria-label="Restar uno" disabled={Number(value) <= 1} onClick={() => set(String((Math.round(Number(value)*1000)-1000)/1000))} className="grid size-12 place-items-center disabled:opacity-40"><Minus size={18}/></button>
+      <button type="button" aria-label="Restar uno" disabled={Number(value) <= 1} onClick={() => set(String((Math.round(Number(value)*1000)-1000)/1000))} className="grid size-12 shrink-0 place-items-center disabled:opacity-40"><Minus size={18}/></button>
       <button type="button" aria-label="Editar cantidad" aria-expanded={editing} onClick={() => { setReplace(true); setEditing(!editing); }} className="tabular min-w-0 flex-1 break-all bg-surface-soft px-1 text-lg font-bold">{value || "0"}</button>
-      <button type="button" aria-label="Sumar uno" disabled={Number(value) >= 99999999999} onClick={() => set(String((Math.round(Number(value)*1000)+1000)/1000))} className="grid size-12 place-items-center"><Plus size={18}/></button>
+      <button type="button" aria-label="Sumar uno" disabled={Number(value) >= 99999999999} onClick={() => set(String((Math.round(Number(value)*1000)+1000)/1000))} className="grid size-12 shrink-0 place-items-center"><Plus size={18}/></button>
     </div>
     {editing && <div className="mt-2 grid grid-cols-3 gap-1">
       {["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(key =>

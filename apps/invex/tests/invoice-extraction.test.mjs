@@ -77,3 +77,70 @@ test("asocia columnas posicionadas aunque el encabezado esté en un solo tramo",
   assert.deepEqual(f.descriptions, ["Tornillo"]);
   assert.deepEqual(f.quantities, ["2"]);
 });
+
+test("reconoce abreviaturas de columnas y descripciones que ocupan dos líneas", () => {
+  const f = parseInvoiceText([
+    "Código | Descripción | U/M | Cant. | P.Unit. | Importe",
+    "A001 | Tornillo acero | UND | 2 | 12,00 | 24,00",
+    "Total 24,00",
+    "Observaciones: entregar mañana",
+  ].join("\n"));
+  assert.deepEqual(f.descriptions, ["Tornillo acero"]);
+  assert.deepEqual(f.quantities, ["2"]);
+  const wrapped = parseInvoiceText("Descripción Cantidad Precio Importe\nTornillo de acero inoxidable\ncabeza hexagonal 2 12,00 24,00\nTotal 24,00");
+  assert.deepEqual(wrapped.descriptions, ["Tornillo de acero inoxidable cabeza hexagonal"]);
+  assert.deepEqual(wrapped.quantities, ["2"]);
+});
+
+test("reconoce encabezados distribuidos en varias líneas sin convertir etiquetas en productos", () => {
+  const f = parseInvoiceText("Descripción\nCantidad\nPrecio unitario\nImporte\nTornillo acero 2 12,00 24,00\nComentarios\nEntrega 12");
+  assert.deepEqual(f.descriptions, ["Tornillo acero"]);
+  assert.deepEqual(f.quantities, ["2"]);
+});
+
+test("no rellena proveedor con otra etiqueta ni toma el RIF del cliente", () => {
+  const f = parseInvoiceText("Proveedor:\nRIF:\nCliente: Comprador\nRIF V-87654321-0");
+  assert.equal(f.supplierName, "");
+  assert.equal(f.supplierTaxId, "");
+});
+
+test("recupera títulos de factura separados y controles junto a otras columnas", () => {
+  const f = parseInvoiceText([
+    "Avenida Industrial 12 Nº de control",
+    "00-1234567",
+    "RIF J-12345678-9",
+    "Distribuidora Central, C.A.",
+    "Cliente: Comprador",
+    "Factura",
+    "Crédito",
+    "# 12345",
+    "Fecha: 05/12/2026",
+  ].join("\n"));
+  assert.equal(f.supplierName, "Distribuidora Central, C.A.");
+  assert.equal(f.supplierTaxAddress, "Avenida Industrial 12");
+  assert.equal(f.controlNumber, "00-1234567");
+  assert.equal(f.invoiceReference, "12345");
+});
+
+test("ignora una etiqueta de control sin un número de control válido próximo", () => {
+  const f = parseInvoiceText("Proveedor: Central\nControl\nFecha: 05/12/2026\nTotal 25,00");
+  assert.equal(f.controlNumber, "");
+});
+
+test("recupera filas si OCR pierde los dos primeros títulos de una tabla clara", () => {
+  const layout = [
+    "Códgio Descrpión | Cant. | Precio | Total",
+    "A123 | Tornillo acero | 2 | 12,00 | 24,00",
+    "Total 24,00",
+  ].join("\n");
+  const f = parseInvoiceText("", layout);
+  assert.deepEqual(f.descriptions, ["Tornillo acero"]);
+  assert.deepEqual(f.quantities, ["2"]);
+  assert.deepEqual(parseInvoiceText("Texto ilegible Cant.").descriptions, []);
+});
+
+test("une la dirección fiscal del emisor cuando continúa en la siguiente línea", () => {
+  const f = parseInvoiceText("Dirección fiscal\nAv. Central, Local 12, Piso 1\nUrb. Norte, Ciudad, Estado, Zona Postal 1234\nRIF: J-12345678-9\nCliente: Ejemplo\nDirección: Calle del cliente");
+  assert.match(f.supplierTaxAddress, /Av\. Central.*Urb\. Norte.*1234/);
+  assert.doesNotMatch(f.supplierTaxAddress, /cliente/i);
+});

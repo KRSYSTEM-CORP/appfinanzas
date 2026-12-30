@@ -26,7 +26,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["tesseract.js", "pdfjs-dist", "@napi-rs/canvas"],
   outputFileTracingIncludes: {
-    "/api/invoices/extract": ["./node_modules/tesseract.js/**/*", "./node_modules/tesseract.js-core/**/*", "./node_modules/@tesseract.js-data/spa/4.0.0/*", "./node_modules/pdfjs-dist/legacy/build/*", "./node_modules/@napi-rs/**/*"]
+    "/api/invoices/convert-heic": ["./lib/heic-conversion-worker.cjs", "./node_modules/heic-decode/**/*", "./node_modules/libheif-js/**/*", "./node_modules/@napi-rs/**/*", "./node_modules/sharp/**/*", "./node_modules/@img/**/*"],
+    "/api/invoices/extract": ["./node_modules/tesseract.js/**/*", "./node_modules/tesseract.js-core/**/*", "./node_modules/@tesseract.js-data/spa/4.0.0/*", "./node_modules/pdfjs-dist/legacy/build/*", "./node_modules/@napi-rs/**/*", "./node_modules/sharp/**/*", "./node_modules/@img/**/*"]
   },
   poweredByHeader: false,
   turbopack: { root: process.cwd() },

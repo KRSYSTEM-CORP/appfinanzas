@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import styles from "./invoice-form.module.css";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { useInvoiceProductSuggestions, type OrderLine } from "@/components/use-invoice-product-suggestions";
@@ -42,7 +43,7 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
       if(!clearInvoiceDraft()) return;
       setInvoice(prepared.file);
       setLines([{ productId: "", quantity: "", description: "" }]);
-      const response=await fetch("/api/invoices/extract",{method:"POST",headers:{"Content-Type":prepared.file.type},body:prepared.file});
+      const response=await fetch("/api/invoices/extract",{method:"POST",headers:{"Content-Type":prepared.readFile.type},body:prepared.readFile});
       const result=await response.json();
       if(!response.ok || !result.fields) {setReadMessage(result.error || "Completa los datos manualmente.");return;}
       const f=result.fields as InvoiceFields;
@@ -129,7 +130,7 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
   }
 
   return (
-    <form onSubmit={submit}><fieldset disabled={reading || pending} className="space-y-4">
+    <form onSubmit={submit} className={styles.form}><fieldset disabled={reading || pending} className="space-y-4">
       <section className="rounded-xl border border-line bg-surface-soft p-4">
         <label className="block text-sm font-semibold">Cargar factura PDF o imagen
           <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" disabled={reading || pending} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f) void readInvoice(f);}} className="mt-2 block w-full text-sm"/>
@@ -151,12 +152,12 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
       </div>
 
       <div className="border-t border-line pt-4">
-        <div className="mb-2 flex items-center justify-between gap-3"><div><h3 className="text-xs font-semibold">Productos y cantidades</h3><p className="mt-0.5 text-[10px] text-ink-muted">Revisa las coincidencias sugeridas. El inventario cambia al confirmar la recepción.</p></div><button type="button" onClick={() => setLines((current) => current.length < 100 ? [...current, { productId: "", quantity: invoice ? "" : "1" }] : current)} disabled={lines.length >= 100} className="h-9 rounded-lg border border-line px-3 text-[11px] font-semibold text-ink hover:bg-surface-soft">Agregar línea</button></div>
-        <div className="mb-3 flex gap-2">
+        <div className={`mb-2 ${styles.productHeader}`}><div><h3 className="text-xs font-semibold">Productos y cantidades</h3><p className="mt-0.5 text-[10px] text-ink-muted">Revisa las coincidencias sugeridas. El inventario cambia al confirmar la recepción.</p></div><button type="button" onClick={() => setLines((current) => current.length < 100 ? [...current, { productId: "", quantity: invoice ? "" : "1" }] : current)} disabled={lines.length >= 100} className={`${styles.action} rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:bg-surface-soft`}>Agregar línea</button></div>
+        <div className={`mb-3 ${styles.search}`}>
           <input aria-label="Buscar producto por nombre o SKU" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); searchProducts(); } }}
-            placeholder="Buscar otro producto por nombre o SKU" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-xs" />
-          <button type="button" onClick={searchProducts} disabled={searching || query.trim().length < 2} className="rounded-xl border border-line px-3 text-xs font-semibold disabled:opacity-50">Buscar</button>
+            placeholder="Nombre o SKU" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-xs" />
+          <button type="button" onClick={searchProducts} disabled={searching || query.trim().length < 2} className={`${styles.action} rounded-xl border border-line px-3 text-xs font-semibold disabled:opacity-50`}>Buscar</button>
         </div>
         {searchMessage && <p role="status" className="mb-2 text-xs text-ink-muted">{searchMessage}</p>}
         {suggestionMessage && <p role="status" className="mb-2 text-xs text-ink-muted">{suggestionMessage}{" "}
