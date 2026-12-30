@@ -28,7 +28,7 @@ function plansSection(): string {
 
 const MODULES = `MÓDULOS (el menú tiene tres grupos)
 OPERACIÓN
-- Inicio: ganancia neta estimada del periodo, accesos rápidos, avisos que no pueden esperar, ventas por hora, meta de ganancia, lo más vendido y últimas ventas.
+- Dashboard: ganancia neta estimada del periodo, accesos rápidos, avisos que no pueden esperar, ventas por hora, meta de ganancia, lo más vendido y últimas ventas.
 - POS: para vender. Se cobra en la divisa de referencia o en bolívares según la tasa; ventas a crédito y pagos mixtos.
 - Inventario: productos, existencias, categorías, movimientos de cada producto, importar desde archivo y traspasos entre sucursales. Para subir existencias: Editar producto → «Sumar existencias».
 - Presupuestos: cotizaciones para clientes; se pueden convertir en venta y compartir.
