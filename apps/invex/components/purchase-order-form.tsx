@@ -2,14 +2,40 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { prepareInvoiceFile } from "@/lib/compress-invoice";
+import { attachPreparedInvoice } from "@/lib/invoice-client";
+import type { InvoiceFields } from "@/lib/invoice-extraction";
 import { createPurchaseOrder, searchManualReceiptProducts } from "@/lib/warehouse-actions";
 
 type ProductOption = { id: string; name: string; sku: string | null; unit: string };
-type Line = { productId: string; quantity: string };
+type Line = { productId: string; quantity: string; description?: string };
 
 export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
   const router = useRouter();
   const operation = useRef<string | null>(null);
+  const [supplier,setSupplier]=useState(""),[invoiceDate,setInvoiceDate]=useState(""),[reference,setReference]=useState(""),[control,setControl]=useState("");
+  const [invoice,setInvoice]=useState<File|null>(null),[reading,setReading]=useState(false),[readMessage,setReadMessage]=useState("");
+  async function readInvoice(file:File) {
+    setReading(true);setReadMessage("");setInvoice(null);
+    try {
+      const prepared=await prepareInvoiceFile(file);
+      setInvoice(prepared.file);
+      const response=await fetch("/api/invoices/extract",{method:"POST",headers:{"Content-Type":prepared.file.type},body:prepared.file});
+      const result=await response.json();
+      if(!response.ok || !result.fields) {setReadMessage(result.error || "Completa los datos manualmente.");return;}
+      const f=result.fields as InvoiceFields;
+      if(f.supplierName) setSupplier(f.supplierName);
+      if(f.invoiceDate) setInvoiceDate(f.invoiceDate);
+      if(f.invoiceReference) setReference(f.invoiceReference);
+      if(f.controlNumber) setControl(f.controlNumber);
+      if(f.descriptions.length) setLines(current=>{
+        const existing=current.length===1 && !current[0].productId && !current[0].description ? [] : current;
+        return [...existing,...f.descriptions.slice(0,100-existing.length).map((description,i)=>({productId:"",quantity:f.quantities?.[i] || "",description}))];
+      });
+      setReadMessage("Revisa los datos reconocidos y selecciona el producto del catálogo y su cantidad para cada descripción.");
+    } catch {setReadMessage("No se pudo leer el archivo. Puedes completar la orden manualmente.");}
+    finally {setReading(false);}
+  }
   const [lines, setLines] = useState<Line[]>([{ productId: "", quantity: "1" }]);
   const [options, setOptions] = useState(products);
   const [query, setQuery] = useState("");
@@ -44,13 +70,16 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
       if (!line.productId) return;
       data.append("productId", line.productId);
       data.append("quantity", line.quantity);
+      data.append("invoiceDescription",line.description || "");
     });
     startTransition(async () => {
       try {
         const result = await createPurchaseOrder(data);
         if (result.ok && result.id) {
           operation.current = null;
-          router.push(`/ordenes/${result.id}`);
+          let attached=true;
+          if(invoice) {try {attached=await attachPreparedInvoice(result.id,invoice);} catch {attached=false;}}
+          router.push(`/ordenes/${result.id}${attached?"":"?attachment=pending"}`);
           router.refresh();
         } else if (!result.ok) setError(result.error);
         else setError("La orden se guardó, pero no se pudo abrir su detalle.");
@@ -62,10 +91,21 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <section className="rounded-xl border border-line bg-surface-soft p-4">
+        <label className="block text-sm font-semibold">Cargar factura PDF o imagen
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" disabled={reading || pending} onChange={e=>{const f=e.target.files?.[0];if(f) void readInvoice(f);}} className="mt-2 block w-full text-sm"/>
+        </label>
+        <p className="mt-1 text-xs text-ink-muted">Se intentará leer el documento y se adjuntará al guardar la orden.</p>
+        {reading && <p role="status" className="mt-2 text-sm">Leyendo factura…</p>}
+        {readMessage && <p role="status" className="mt-2 text-sm">{readMessage}</p>}
+        {invoice && <button type="button" onClick={()=>{setInvoice(null);setReadMessage("Archivo retirado.");}} className="mt-2 text-sm text-brand">Retirar archivo</button>}
+      </section>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Proveedor</span><input name="supplierName" required maxLength={160} placeholder="Nombre del proveedor" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Proveedor</span><input name="supplierName" value={supplier} onChange={e=>setSupplier(e.target.value)} required maxLength={160} placeholder="Nombre del proveedor" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
         <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Fecha de compra</span><input name="orderDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
-        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Referencia de factura <span className="font-normal">(opcional)</span></span><input name="invoiceReference" maxLength={100} placeholder="Número de factura" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Referencia de factura <span className="font-normal">(opcional)</span></span><input name="invoiceReference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={100} placeholder="Número de factura" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Fecha de factura</span><input name="invoiceDate" type="date" value={invoiceDate} onChange={e=>setInvoiceDate(e.target.value)} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm"/></label>
+        <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Número de control</span><input name="controlNumber" value={control} onChange={e=>setControl(e.target.value)} maxLength={100} className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm"/></label>
         <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Nota <span className="font-normal">(opcional)</span></span><input name="notes" maxLength={2000} placeholder="Detalle para el historial" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
       </div>
 
@@ -81,6 +121,7 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
         <div className="space-y-2.5">
           {lines.map((line, index) => (
             <div key={index} className="grid gap-2 rounded-xl bg-surface-soft/60 p-2.5 sm:grid-cols-[minmax(0,1fr)_130px_42px] sm:items-end">
+              {line.description && <label className="block text-xs text-ink-muted">Descripción de factura<input value={line.description} maxLength={500} onChange={e=>updateLine(index,{description:e.target.value})} className="mt-1 h-10 w-full rounded-lg border border-line bg-surface px-2 text-sm"/></label>}
               <label className="block min-w-0"><span className="sr-only">Producto {index + 1}</span><select value={line.productId} onChange={(event) => updateLine(index, { productId: event.target.value })} required className="h-10 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus:border-brand"><option value="">Seleccionar producto</option>{options.map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` · ${product.sku}` : ""}</option>)}</select></label>
               <label className="block"><span className="mb-1 block text-[10px] text-ink-muted">Cantidad</span><input value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} type="number" min="0.001" step="0.001" required inputMode="decimal" className="h-10 w-full rounded-lg border border-line bg-surface px-2.5 text-xs outline-none focus:border-brand" /></label>
               <button type="button" aria-label="Quitar línea" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, lineIndex) => lineIndex !== index) : current)} className="h-10 rounded-lg border border-line bg-surface text-sm text-ink-muted hover:text-red">×</button>
@@ -89,7 +130,7 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
         </div>
       </div>
       {error && <p role="alert" className="rounded-xl border border-red/20 bg-red/5 px-3 py-2.5 text-xs text-red">{error}</p>}
-      <div className="flex justify-end border-t border-line pt-4"><button type="submit" disabled={pending || products.length === 0} className="h-11 rounded-xl bg-brand px-5 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Guardando…" : "Guardar orden"}</button></div>
+      <div className="flex justify-end border-t border-line pt-4"><button type="submit" disabled={pending || reading || products.length === 0} className="h-11 rounded-xl bg-brand px-5 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Guardando…" : "Guardar orden"}</button></div>
       {products.length === 0 && <p className="text-xs text-amber">No hay productos activos con control de existencias en esta sucursal.</p>}
     </form>
   );

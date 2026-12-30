@@ -57,6 +57,7 @@ const mocks = {
   "@/lib/password": { hashPassword: async () => "test-only-hash", PasswordCapacityError: class extends Error {} },
   "@/lib/rate-limit": { consumeRateLimit: async () => true, clearRateLimit: async () => {} },
   "@/lib/warehouse-idempotency": {},
+  "@/lib/profile-ticket": {clearProfileTicket: forbidden, setProfileTicket: forbidden},
   "@/lib/product-intent": {},
   "@/lib/admin-auth": {},
   "@/lib/access-appeal-store": { AppealError: class extends Error {}, createAccessAppeal: forbidden },

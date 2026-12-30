@@ -44,3 +44,9 @@ En un entorno aislado, preparar dos productos con códigos distintos, una orden 
 - Liberar, volver a preparar, renovar y simular el final del plazo en la base de pruebas. Exigir una nueva preparación. Firmar 2 de ALFA y 1 de BETA. Verificar 9 físicas y las 2 vencidas intactas.
 - Comprobar la fecha de hoy en Caracas, los decimales y las reservas de 60 minutos con el servidor de datos en UTC y en Caracas. Probar dos puestos simultáneos, un cambio de lote con los mismos identificadores, reintentos, aislamiento por empresa y protección del historial.
 - Preparar 200 líneas repartidas en varios lotes. Rechazar la 201 y verificar la suma al firmar. Repetir escaneo en salidas, recepciones y entradas sin orden con teclado y cámara virtual. Usar solo datos ficticios fuera de producción.
+
+## Perfiles y facturas
+
+En PC y móvil emulado, inicia sesión con la cuenta compartida, selecciona un perfil y verifica PIN incorrecto, PIN correcto y permisos. Comprueba el cambio de perfil y la suspensión de cuentas.
+
+Carga un PDF con texto, un PDF escaneado y una imagen. Revisa proveedor, fecha, factura, control y descripciones. Selecciona productos del catálogo, guarda y verifica los campos. Comprueba el aviso si el almacenamiento privado no está disponible.

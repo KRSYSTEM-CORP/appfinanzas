@@ -8,6 +8,7 @@ import { invexLegacySessionCookieName, invexSessionCookieName, invexSessionCooki
 const production = process.env.NODE_ENV === "production";
 export const SESSION_COOKIE_NAME = invexSessionCookieName("tenant", production);
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+const PROFILE_SESSION_SECONDS = 60 * 60 * 8;
 
 export type SessionPayload = {
   uid: string;
@@ -16,6 +17,7 @@ export type SessionPayload = {
   bid: string | null;
   tv?: number;
   lk?: boolean;
+  pk?: boolean;
   exp: number;
 };
 
@@ -37,6 +39,7 @@ export type InvexSession = {
   canManagePurchases: boolean;
   canManageBarcodes: boolean;
   canManageTeam: boolean;
+  sharedProfiles: boolean;
 };
 
 function authSecret(): string {
@@ -50,7 +53,7 @@ function sign(data: string): string {
 }
 
 export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
-  const full: SessionPayload = { ...payload, exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 };
+  const full: SessionPayload = { ...payload, exp: Date.now() + (payload.pk ? PROFILE_SESSION_SECONDS : SESSION_MAX_AGE_SECONDS) * 1000 };
   const data = Buffer.from(JSON.stringify(full)).toString("base64url");
   return `${data}.${sign(data)}`;
 }
@@ -114,7 +117,7 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp" | "tv
 
   const token = signSessionToken({ ...payload, tv: payload.tv ?? context.user.tokenVersion });
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, invexSessionCookieOptions("tenant", production, SESSION_MAX_AGE_SECONDS));
+  cookieStore.set(SESSION_COOKIE_NAME, token, invexSessionCookieOptions("tenant", production, payload.pk ? PROFILE_SESSION_SECONDS : SESSION_MAX_AGE_SECONDS));
   if (production) cookieStore.set(invexLegacySessionCookieName("tenant"), "", invexSessionCookieOptions("tenant", production, 0));
 }
 
@@ -148,8 +151,8 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
     });
     if (!user || (payload.tv ?? 0) !== user.tokenVersion) return null;
 
-    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true } });
-    if (!company || company.approvalStatus !== "APPROVED") return null;
+    const company = await tx.company.findUnique({ where: { id: user.companyId }, select: { id: true, name: true, approvalStatus: true, sharedLoginUserId: true } });
+    if (!company || company.approvalStatus !== "APPROVED" || Boolean(company.sharedLoginUserId) !== Boolean(payload.pk)) return null;
 
     const branchId = user.branchId ?? payload.bid;
     const branch = branchId
@@ -184,6 +187,7 @@ export const getSession = cache(async (): Promise<InvexSession | null> => {
       canManagePurchases,
       canManageBarcodes,
       canManageTeam: manager,
+      sharedProfiles: Boolean(company.sharedLoginUserId),
     };
   });
 });

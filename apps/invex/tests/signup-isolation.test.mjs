@@ -33,6 +33,7 @@ const mocks = {
     }),
   },
   "@/lib/auth": {},
+  "@/lib/profile-ticket": {},
   "@/lib/access-appeal-store": { AppealError: class extends Error {}, createAccessAppeal: forbidden },
   "@/lib/password": { hashPassword: async () => "hash-invex", PasswordCapacityError: class extends Error {} },
   "@/lib/rate-limit": { consumeRateLimit: async () => true, clearRateLimit: async () => {} },

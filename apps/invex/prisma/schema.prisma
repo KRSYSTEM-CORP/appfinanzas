@@ -91,6 +91,7 @@ model Company {
   id                 String              @id @default(cuid())
   name               String
   phone              String?
+  sharedLoginUserId  String?
   approvalStatus     InvexApprovalStatus @default(PENDING)
   approvedByAdminId  String?
   approvedAt         DateTime?
@@ -436,6 +437,8 @@ model InvexPurchaseOrder {
   supplierName     String
   orderDate        DateTime @db.Date
   invoiceReference String?
+  controlNumber    String?
+  invoiceDate      DateTime? @db.Date
   notes            String?  @db.Text
   createdById      String?
   createdAt        DateTime @default(now())
@@ -455,6 +458,7 @@ model InvexPurchaseOrderItem {
   purchaseOrderId String
   productId       String
   productName     String
+  invoiceDescription String?
   sku             String?
   quantityOrdered Decimal  @db.Decimal(14, 3)
   createdAt       DateTime @default(now())

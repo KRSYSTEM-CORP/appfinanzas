@@ -24,6 +24,10 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["tesseract.js", "pdfjs-dist", "@napi-rs/canvas"],
+  outputFileTracingIncludes: {
+    "/api/invoices/extract": ["./node_modules/tesseract.js/**/*", "./node_modules/tesseract.js-core/**/*", "./node_modules/@tesseract.js-data/spa/4.0.0/*", "./node_modules/pdfjs-dist/legacy/build/*", "./node_modules/@napi-rs/**/*"]
+  },
   poweredByHeader: false,
   turbopack: { root: process.cwd() },
   async headers() {
