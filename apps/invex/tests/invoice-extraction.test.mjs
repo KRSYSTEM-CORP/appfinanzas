@@ -53,3 +53,27 @@ test("valida y normaliza los datos antes de guardar una factura", () => {
     assert.equal(validateInvoiceFields({ ...fields, ...change }), null);
   }
 });
+
+test("ignora datos administrativos posteriores a las líneas de productos", () => {
+  const f = parseInvoiceText("Proveedor: Central\nDescripción Cantidad Precio Importe\nTornillo acero 10 mm 2 12,00 24,00\nArandela zinc 3 5,00 15,00\nTipo de cambio 36,50\nFecha de tasa 12/12/2026\nComentarios\nEntrega en almacén\nObservaciones: revisar\nRecepción de producto");
+  assert.deepEqual(f.descriptions, ["Tornillo acero 10 mm", "Arandela zinc"]);
+  assert.deepEqual(f.quantities, ["2", "3"]);
+});
+
+test("no convierte etiquetas o texto libre en productos sin cantidad", () => {
+  const f = parseInvoiceText("Descripción\nTipo de cambio\nFecha de tasa\nComentarios\nObservaciones\nRecepción de producto\nTotal 100");
+  assert.deepEqual(f.descriptions, []);
+  assert.deepEqual(f.quantities, []);
+});
+
+test("no confunde la fecha de tasa con la fecha de factura", () => {
+  const f = parseInvoiceText("Fecha de tasa 05/12/2026\nFecha de vencimiento 06/12/2026\nFecha de emisión 04/12/2026");
+  assert.equal(f.invoiceDate, "2026-12-04");
+  assert.equal(parseInvoiceText("Fecha de tasa 05/12/2026").invoiceDate, "");
+});
+
+test("asocia columnas posicionadas aunque el encabezado esté en un solo tramo", () => {
+  const f = parseInvoiceText("Proveedor: Central", "Código Descripción Cantidad Precio Importe\nA123 | Tornillo | 2 | 12,00 | 24,00\nTotal 24,00");
+  assert.deepEqual(f.descriptions, ["Tornillo"]);
+  assert.deepEqual(f.quantities, ["2"]);
+});
