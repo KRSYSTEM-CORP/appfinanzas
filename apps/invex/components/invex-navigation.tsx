@@ -166,7 +166,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
     <Modal title="Más" open={modal === "more"} onClose={() => setModal(null)}>
       <div className="invex-dialog-links">{items.map((item) => navLink(item))}</div>
       <div className="invex-more-footer">{switchAction && <form action={switchAction}><button className="invex-theme" type="submit"><UsersRound size={17}/>Cambiar perfil</button></form>}<ThemeToggle /><form action={logoutAction}><button type="submit" className="invex-theme"><LogOut size={17} />Cerrar sesión</button></form></div>
-      <p className="mt-2 text-xs text-ink-muted"><Check size={13} className="mr-1 inline" />{person} · {role}</p>
+      <p className="mt-2 break-words text-xs text-ink-muted"><Check size={13} className="mr-1 inline" />{person} · {role}</p>
     </Modal>
   </div>;
 }

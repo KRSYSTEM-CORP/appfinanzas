@@ -312,16 +312,44 @@ html[data-theme="dark"] .invex-donut::before { background: #303c54; }
 /* Los nombres, códigos y unidades pueden ser largos y carecer de espacios. */
 .invex-content, .invex-welcome { overflow-wrap: anywhere; }
 
+/* Dialogs live outside the main content. Long labels must remain readable there too. */
+.invex-dialog, .invex-scan-dialog, .invex-public-form { overflow-wrap: anywhere; }
+.invex-dialog-inner, .invex-dialog-head h2, .invex-dialog-links a, .invex-more-footer > * {
+  min-width: 0;
+}
+.invex-dialog-links a { white-space: normal; }
+.invex-dialog-links a svg, .invex-search-field svg { flex: none; }
+.invex-more-footer { flex-wrap: wrap; }
+.invex-scan-dialog {
+  width: 100%;
+  min-width: 0;
+  max-height: min(90dvh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 @media (max-width: 1023px) {
+  /* Let flex/grid children shrink while keeping long names visible. */
   :where(.invex-content) :where(div, section, article, header, footer, form, fieldset, label, nav, aside, dl, dt, dd, p, h1, h2, h3, h4):where(:not([class*="min-w-"])) {
     min-width: 0;
   }
-  :where(.invex-content) :where(input, select, textarea) { min-width: 0; max-width: 100%; }
-  :where(.invex-content) :where(.truncate) {
+  .invex-content .truncate {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
+    overflow-wrap: anywhere;
   }
+}
+@media (max-width: 767px) {
+  .invex-public-form { min-width: 0; }
+  .invex-public-form :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea),
+  .invex-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .invex-dialog { max-height: 90dvh; padding-bottom: env(safe-area-inset-bottom); }
+  .invex-dialog-inner { padding: 16px; }
+  .invex-dialog-links { max-height: 55dvh; }
 }
 
 @media (max-width: 639px) {

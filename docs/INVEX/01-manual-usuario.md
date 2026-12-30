@@ -123,3 +123,9 @@ En computadora, cada producto aparece en una fila con su descripción, producto 
 Para una orden existente sin recepciones, abre **Leer factura y revisar datos** desde su detalle. Revisa los cambios antes de guardarlos. En órdenes con recepciones, carga la factura y revisa sus datos antes de guardarla. Estos datos quedan disponibles en **Ver datos de la factura** dentro del historial. Las entradas y líneas de la orden se conservan.
 
 Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Las imágenes pueden comprimirse. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.
+
+## Uso en pantallas pequeñas
+
+- Los nombres largos de productos, ubicaciones y códigos se ajustan al ancho de la pantalla. En el escaneo, el nombre de la ubicación seleccionada también aparece debajo del selector.
+- En los diálogos de escaneo puedes desplazarte para ver todas las opciones. Los botones se acomodan en varias filas cuando hace falta.
+- El formulario de registro adapta la verificación de Cloudflare al espacio disponible. Si cambias el tamaño de la pantalla durante la verificación, puede solicitarse una nueva comprobación.

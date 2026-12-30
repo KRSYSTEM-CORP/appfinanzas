@@ -20,7 +20,7 @@ export default async function LoginPage() {
       <div className="relative z-10 grid w-full max-w-[1080px] overflow-hidden rounded-[30px] border border-line bg-surface shadow-card lg:min-h-[650px] lg:grid-cols-[.9fr_1fr]">
         <AuthVisual />
 
-        <section className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
+        <section className="invex-public-form min-w-0 flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
 
           <LoginForm />
           <p className="mt-6 text-center text-xs leading-5 text-ink-muted">
