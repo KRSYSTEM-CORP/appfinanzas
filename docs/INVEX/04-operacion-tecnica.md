@@ -75,3 +75,17 @@ Define una política de respaldo y restauración para PostgreSQL y para los obje
 ## Retención de escaneos
 
 Los eventos de escaneo se almacenan por empresa y sucursal en `InvexBarcodeScanEvent`. La aplicación limita los escaneos a 240 por minuto por usuario y empresa. No existe borrado automático en esta versión. Define una política de retención y respaldo antes de configurar una tarea de eliminación. Los movimientos de stock y los documentos confirmados tienen su propio historial y deben conservarse conforme a la política de la empresa.
+
+## Navegación contextual de escaneo
+
+La navegación se deriva de los permisos de la sesión en `apps/invex/lib/invex-navigation.ts`. Compras habilita entradas con y sin orden, almacén habilita salidas y códigos ofrece consulta del catálogo. El acceso rápido requiere sucursal.
+
+Los detalles editables de recepción, entrada sin orden y salida marcan el panel con `data-invex-camera-context`. El botón móvil emite `invex:open-camera` en `window` para solicitar la cámara sin navegar. El listener del panel activo gestiona la apertura y sus estados. Fuera del borrador se presenta el selector de operaciones autorizadas.
+
+La prueba `tests/invex-navigation.test.mjs` comprueba la matriz de enlaces. Las pruebas de integración de registro requieren una base PostgreSQL local desechable cuyo nombre empiece por `invex_signup_test`. Nunca se deben ejecutar contra producción.
+
+### Captura de movimientos y recuperación
+
+La cola se mantiene por usuario y documento en la sesión de la pestaña. Cada lectura lleva un UUID distinto, incluido el caso de dos códigos iguales. Al guardar, la interfaz conserva la carga exacta y el UUID hasta conocer el resultado. Al recargar contrasta los identificadores de la cola con las líneas devueltas por el servidor. El único origen de existencias y líneas guardadas sigue siendo PostgreSQL. El cierre se bloquea en la pestaña que contiene las lecturas pendientes. No compartir simultáneamente la preparación de un mismo documento entre pestañas o equipos.
+
+La captura no altera permisos, políticas de lotes, cálculos ni firmas. Este cambio no requiere migraciones. Los escenarios de aceptación se describen en [QA funcional](QA-FUNCIONAL.md).
