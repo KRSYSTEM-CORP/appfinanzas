@@ -6,7 +6,7 @@ import { cookies, headers } from "next/headers";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { clearProfileTicket, setProfileTicket } from "@/lib/profile-ticket";
-import { clearSessionCookie, setSessionCookie } from "@/lib/auth";
+import { clearSessionCookie, setSessionCookie, getSession, revokeProfileSession } from "@/lib/auth";
 import { DUMMY_PASSWORD_HASH, hashPassword, PasswordCapacityError, verifyPassword } from "@/lib/password";
 import { clearRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 import { lockWarehouseOperation, operationId } from "@/lib/warehouse-idempotency";
@@ -442,11 +442,13 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
 
   const result = await withExclusiveTenant(session, async (tx) => {
     const [target, role, branch] = await Promise.all([
-      tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true } }),
+      tx.user.findFirst({ where: { id, companyId: session.companyId }, select: { id: true, status: true, role: true } }),
       tx.companyRole.findFirst({ where: { id: cleanRoleId, companyId: session.companyId }, select: { id: true } }),
       tx.branch.findFirst({ where: { id: cleanBranchId, companyId: session.companyId, isActive: true }, select: { id: true } }),
     ]);
     if (!target || target.status === "PENDING") return "missing" as const;
+    // GERENTE always has full access regardless of the custom role.
+    if (target.role === "GERENTE") return "manager" as const;
     if (!role || !branch) return "invalid-assignment" as const;
     const updated = await tx.user.updateMany({
       where: { id, companyId: session.companyId, status: target.status },
@@ -455,6 +457,7 @@ export async function updateInvexTeamUserAssignment(userId: string, roleId: stri
     return updated.count === 1 ? "ok" as const : "changed" as const;
   });
   if (result === "missing") return { success: false, error: "No encontramos esa cuenta activa." };
+  if (result === "manager") return { success: false, error: "La cuenta administradora conserva acceso completo. No se le puede asignar un rol limitado." };
   if (result === "invalid-assignment") return { success: false, error: "El rol o la sucursal ya no están disponibles." };
   if (result === "changed") return { success: false, error: "La cuenta cambió mientras guardábamos. Actualiza la página e intenta otra vez." };
   return { success: true };
@@ -806,6 +809,8 @@ export async function reviewInvexRegistration(
 }
 
 export async function logout(): Promise<never> {
+  const session = await getSession();
+  if (session?.sharedProfiles) await revokeProfileSession(session);
   await clearProfileTicket();
   await clearSessionCookie();
   redirect("/login");

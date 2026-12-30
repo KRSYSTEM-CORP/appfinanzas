@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession, clearSessionCookie, setSessionCookie, computePinKey, pinProblem } from "@/lib/auth";
+import { getSession, clearSessionCookie, setSessionCookie, computePinKey, pinProblem, revokeProfileSession } from "@/lib/auth";
 import { requireInvexTeamAdmin } from "@/lib/guards";
 import { withTenant, withExclusiveTenant } from "@/lib/tenant";
 import { hashPassword, verifyPassword, PasswordCapacityError } from "@/lib/password";
-import { consumeRateLimit, clearRateLimit } from "@/lib/rate-limit";
+import { reserveRateLimitAttempt, releaseRateLimitAttempt } from "@/lib/rate-limit";
 import { readProfileTicket, setProfileTicket, clearProfileTicket } from "@/lib/profile-ticket";
 import { headers } from "next/headers";
 
@@ -58,7 +58,8 @@ export async function switchProfile(): Promise<Result> {
   if (!session) return {success:false,error:"Inicia sesión de nuevo."};
   const company = await withTenant(session.companyId,tx => tx.company.findUnique({where:{id:session.companyId},select:{sharedLoginUserId:true}}));
   if (!company?.sharedLoginUserId) return {success:false,error:"El acceso por perfiles no está activo."};
-  await setProfileTicket(session.companyId,session.userId,session.tokenVersion);
+  const version=await revokeProfileSession(session);
+  await setProfileTicket(session.companyId,session.userId,version);
   await clearSessionCookie();
   return {success:true};
 }
@@ -67,8 +68,15 @@ export async function unlockProfile(userId: string, pin: string): Promise<Result
   if (!ticket || !/^\d{4}$/.test(pin) || !/^[a-zA-Z0-9_-]{1,128}$/.test(userId)) return {success:false,error:"Acceso vencido o PIN incorrecto."};
   const h = await headers();
   const ip=h.get("x-forwarded-for")?.split(",")[0] || "unknown";
-  if (!await consumeRateLimit("profile-ip",ip,80,900_000) ||
-      !await consumeRateLimit("profile-company",ticket.cid,20,900_000)) return {success:false,error:"Demasiados intentos. Espera 15 minutos."};
+  const scopes:[string,string,number][]=[
+    ["profile-ip",ip,80],["profile-company",ticket.cid,40],["profile-user",ticket.cid+":"+userId,5]
+  ];
+  const attempts:{scope:string;identifier:string;id:string}[]=[];
+  for(const [scope,identifier,limit] of scopes){
+    const id=await reserveRateLimitAttempt(scope,identifier,limit,900_000);
+    if(!id)return {success:false,error:"Demasiados intentos. Espera 15 minutos."};
+    attempts.push({scope,identifier,id});
+  }
   try {
     const key = computePinKey(ticket.cid,pin);
     const data = await withTenant(ticket.cid, async tx => {
@@ -83,8 +91,7 @@ export async function unlockProfile(userId: string, pin: string): Promise<Result
       return {company,user,branch};
     });
     if (!data || !await verifyPassword(key,data.user.pinHash!)) return {success:false,error:"Perfil o PIN incorrecto."};
-    await clearRateLimit("profile-company",ticket.cid);
-    await clearRateLimit("profile-ip",ip);
+    await Promise.all(attempts.map(a=>releaseRateLimitAttempt(a.scope,a.identifier,a.id)));
     await setSessionCookie({uid:data.user.id,cid:ticket.cid,companyName:data.company.name,bid:data.branch.id,tv:data.user.tokenVersion,pk:true});
     await clearProfileTicket();
     return {success:true};

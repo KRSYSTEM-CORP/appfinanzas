@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { withTenant } from "@/lib/tenant";
+import { withTenant, withExclusiveTenant } from "@/lib/tenant";
 import { invexLegacySessionCookieName, invexSessionCookieName, invexSessionCookieOptions } from "@/lib/session-cookie";
 
 const production = process.env.NODE_ENV === "production";
@@ -119,6 +119,20 @@ export async function setSessionCookie(payload: Omit<SessionPayload, "exp" | "tv
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, invexSessionCookieOptions("tenant", production, payload.pk ? PROFILE_SESSION_SECONDS : SESSION_MAX_AGE_SECONDS));
   if (production) cookieStore.set(invexLegacySessionCookieName("tenant"), "", invexSessionCookieOptions("tenant", production, 0));
+}
+
+// A shared terminal must invalidate the previous profile's signed cookies
+// when switching or signing out. This also ends that user's other sessions.
+export async function revokeProfileSession(session: InvexSession): Promise<number> {
+  if (!session.sharedProfiles) return session.tokenVersion;
+  return withExclusiveTenant(session, async (tx) => {
+    const updated = await tx.user.update({
+      where: { id: session.userId },
+      data: { tokenVersion: { increment: 1 } },
+      select: { tokenVersion: true },
+    });
+    return updated.tokenVersion;
+  });
 }
 
 export async function clearSessionCookie() {

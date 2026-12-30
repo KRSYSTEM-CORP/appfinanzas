@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { prepareInvoiceFile } from "@/lib/compress-invoice";
+import { discardInvoiceDraft, invoiceDraftHasData, type InvoiceDraft } from "@/lib/invoice-draft";
 import { attachPreparedInvoice } from "@/lib/invoice-client";
 import type { InvoiceFields } from "@/lib/invoice-extraction";
 import { createPurchaseOrder, searchManualReceiptProducts } from "@/lib/warehouse-actions";
@@ -15,10 +16,23 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
   const operation = useRef<string | null>(null);
   const [supplier,setSupplier]=useState(""),[invoiceDate,setInvoiceDate]=useState(""),[reference,setReference]=useState(""),[control,setControl]=useState("");
   const [invoice,setInvoice]=useState<File|null>(null),[reading,setReading]=useState(false),[readMessage,setReadMessage]=useState("");
+  function currentInvoiceDraft(): InvoiceDraft {
+    return {supplier,invoiceDate,reference,control,lines,hasFile:Boolean(invoice)};
+  }
+  function clearInvoiceDraft(): boolean {
+    const draft=currentInvoiceDraft();
+    const approved=!invoiceDraftHasData(draft) || window.confirm("Se descartarán los datos del proveedor, factura y todas las líneas del formulario. La fecha de compra y la nota se conservarán. ¿Continuar?");
+    const next=discardInvoiceDraft(draft,approved);
+    if(next===draft) return false;
+    setSupplier(next.supplier);setInvoiceDate(next.invoiceDate);setReference(next.reference);
+    setControl(next.control);setLines(next.lines);setInvoice(null);
+    return true;
+  }
   async function readInvoice(file:File) {
-    setReading(true);setReadMessage("");setInvoice(null);
+    setReading(true);setReadMessage("");
     try {
       const prepared=await prepareInvoiceFile(file);
+      if(!clearInvoiceDraft()) return;
       setInvoice(prepared.file);
       const response=await fetch("/api/invoices/extract",{method:"POST",headers:{"Content-Type":prepared.file.type},body:prepared.file});
       const result=await response.json();
@@ -90,15 +104,15 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit}><fieldset disabled={reading || pending} className="space-y-4">
       <section className="rounded-xl border border-line bg-surface-soft p-4">
         <label className="block text-sm font-semibold">Cargar factura PDF o imagen
-          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" disabled={reading || pending} onChange={e=>{const f=e.target.files?.[0];if(f) void readInvoice(f);}} className="mt-2 block w-full text-sm"/>
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" disabled={reading || pending} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f) void readInvoice(f);}} className="mt-2 block w-full text-sm"/>
         </label>
         <p className="mt-1 text-xs text-ink-muted">Se intentará leer el documento y se adjuntará al guardar la orden.</p>
         {reading && <p role="status" className="mt-2 text-sm">Leyendo factura…</p>}
         {readMessage && <p role="status" className="mt-2 text-sm">{readMessage}</p>}
-        {invoice && <button type="button" onClick={()=>{setInvoice(null);setReadMessage("Archivo retirado.");}} className="mt-2 text-sm text-brand">Retirar archivo</button>}
+        {invoice && <button type="button" onClick={()=>{if(clearInvoiceDraft()) setReadMessage("Archivo y datos de factura retirados.");}} className="mt-2 text-sm text-brand">Retirar archivo</button>}
       </section>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block"><span className="mb-1.5 block text-[11px] font-medium text-ink-muted">Proveedor</span><input name="supplierName" value={supplier} onChange={e=>setSupplier(e.target.value)} required maxLength={160} placeholder="Nombre del proveedor" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand" /></label>
@@ -132,6 +146,6 @@ export function PurchaseOrderForm({ products }: { products: ProductOption[] }) {
       {error && <p role="alert" className="rounded-xl border border-red/20 bg-red/5 px-3 py-2.5 text-xs text-red">{error}</p>}
       <div className="flex justify-end border-t border-line pt-4"><button type="submit" disabled={pending || reading || products.length === 0} className="h-11 rounded-xl bg-brand px-5 text-xs font-semibold text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Guardando…" : "Guardar orden"}</button></div>
       {products.length === 0 && <p className="text-xs text-amber">No hay productos activos con control de existencias en esta sucursal.</p>}
-    </form>
+    </fieldset></form>
   );
 }

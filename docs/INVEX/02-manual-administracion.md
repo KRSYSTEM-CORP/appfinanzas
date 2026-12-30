@@ -45,3 +45,5 @@ Al iniciar sesión con esa cuenta aparecen los perfiles. Cada persona selecciona
 Los PIN tienen límite de intentos. Protege la contraseña de entrada y evita compartir los PIN personales.
 
 En equipos compartidos, la pantalla vuelve a la selección de perfiles tras aproximadamente 15 minutos sin actividad. El navegador realiza ese bloqueo. Cada sesión de perfil tiene una duración máxima de ocho horas y después requiere el correo y la contraseña de entrada.
+
+Al cambiar de perfil o cerrar sesión se invalidan las demás sesiones simultáneas de esa persona. Los intentos fallidos de PIN se limitan por perfil, empresa y dirección de conexión. Un acceso correcto conserva los fallos de otros perfiles.
