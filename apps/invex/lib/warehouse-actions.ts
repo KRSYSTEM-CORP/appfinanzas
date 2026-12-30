@@ -8,6 +8,9 @@ import { requireInvexAdmin, requireInvexBarcodeAccess, requireInvexCodeAdmin, re
 import { finalInvoiceObjectKey, finalizeInvoiceObject, InvoiceFileValidationError } from "@/lib/r2";
 import { validateDispatchSignature } from "@/lib/dispatch-signature";
 import { lockPurchaseOrder } from "@/lib/purchase-order-lock";
+import { purchaseOrderVersion } from "@/lib/purchase-order-version";
+import { normalizeSupplierTaxId, validateInvoiceFields } from "@/lib/invoice-review";
+import type { InvoiceFields } from "@/lib/invoice-extraction";
 import { lockWarehouseOperation, operationId, operationReference } from "@/lib/warehouse-idempotency";
 import { withActiveTenant } from "@/lib/tenant";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -155,9 +158,13 @@ function friendlyError(error: unknown): string {
 export async function createPurchaseOrder(formData: FormData): Promise<ActionResult> {
   const session = await requireInvexAdmin();
   const branchId = branchIdOrThrow(session.branchId);
+  const existingOrderId = text(formData.get("existingOrderId"), 128);
+  const orderVersion = text(formData.get("orderVersion"), 64);
   const operation = operationId(formData.get("operationId"));
   if (!operation) return { ok: false, error: "La operación no es válida. Actualiza la página e intenta de nuevo." };
   const supplierName = text(formData.get("supplierName"), 160);
+  const supplierTaxId = normalizeSupplierTaxId(text(formData.get("supplierTaxId"), 32)) || null;
+  const supplierTaxAddress = text(formData.get("supplierTaxAddress"), 300) || null;
   const orderDateText = text(formData.get("orderDate"), 10);
   const invoiceReference = text(formData.get("invoiceReference"), 100) || null;
   const controlNumber = text(formData.get("controlNumber"),100) || null;
@@ -173,9 +180,16 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
   const orderDate = dateOnly(orderDateText);
 
   if (!supplierName) return { ok: false, error: "Indica el nombre del proveedor para el historial." };
+  if (supplierTaxId && !/^[JVGEPC]-\d{7,9}-\d$/i.test(supplierTaxId)) return { ok: false, error: "Revisa el RIF del proveedor." };
+  if (formData.get("invoiceProvided") === "1" && (!supplierTaxId || !supplierTaxAddress || !invoiceDate || !invoiceReference || !controlNumber)) {
+    return { ok: false, error: "Completa el RIF, dirección fiscal, fecha, número de factura y número de control." };
+  }
   if (!orderDate) return { ok: false, error: "Selecciona una fecha de compra válida." };
   if (productIds.length !== quantityInputs.length || productIds.length === 0 || productIds.length > 100) {
     return { ok: false, error: "Agrega entre 1 y 100 productos a la orden." };
+  }
+  if (formData.get("invoiceProvided") === "1" && (descriptions.length !== productIds.length || descriptions.some(d => !d))) {
+    return { ok: false, error: "Completa la descripción de factura de cada producto." };
   }
   const lines = productIds.map((productId, index) => ({ productId: productId.trim(), quantityMilli: parseMilli(quantityInputs[index]) }));
   if (lines.some((line) => !line.productId || line.quantityMilli === null)) {
@@ -193,11 +207,37 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
   try {
     const id = await withActiveTenant(session, async (tx) => {
       const actor = await activeActor(tx, session);
+      if (existingOrderId) {
+        await lockPurchaseOrder(tx, session.companyId, branchId, existingOrderId);
+        const scope = { companyId: session.companyId, branchId };
+        const order = await tx.invexPurchaseOrder.findFirst({ where: { ...scope, id: existingOrderId, cancelledAt: null },
+          select: { id: true, supplierName: true, supplierTaxId: true, supplierTaxAddress: true, orderDate: true,
+            invoiceDate: true, invoiceReference: true, controlNumber: true, notes: true } });
+        if (!order) throw new WarehouseError("La orden no está disponible.");
+        const receipts = await tx.invexReceipt.count({ where: { ...scope, purchaseOrderId: existingOrderId } });
+        if (receipts) throw new WarehouseError("Esta orden ya tiene recepciones. Conserva su historial y crea una nueva orden si corresponde.");
+        const oldItems = await tx.invexPurchaseOrderItem.findMany({ where: { ...scope, purchaseOrderId: existingOrderId },
+          select: { id: true, productId: true, quantityOrdered: true, invoiceDescription: true } });
+        if (purchaseOrderVersion(order, oldItems) !== orderVersion) throw new WarehouseError("La orden cambió en otro puesto. Abre de nuevo el formulario.");
+        const products = await lockProducts(tx, session.companyId, branchId, [...combined.keys()]);
+        if (products.length !== combined.size || products.some(p => !p.isActive || !p.trackStock))
+          throw new WarehouseError("Uno de los productos ya no está disponible.");
+        await tx.invexPurchaseOrder.update({ where: { ...scope, id: existingOrderId }, data: {
+          supplierName, supplierTaxId, supplierTaxAddress, orderDate, invoiceReference, controlNumber, invoiceDate, notes,
+        } });
+        await tx.invexPurchaseOrderItem.deleteMany({ where: { ...scope, purchaseOrderId: existingOrderId } });
+        await tx.invexPurchaseOrderItem.createMany({ data: products.map(product => ({
+          ...scope, purchaseOrderId: existingOrderId, productId: product.id, productName: product.name, sku: product.sku,
+          invoiceDescription: descriptionByProduct.get(product.id) || null,
+          quantityOrdered: decimalFromMilli(combined.get(product.id)!),
+        })) });
+        return existingOrderId;
+      }
       const orderNumber = operationReference("OC", operation);
       await lockWarehouseOperation(tx, `${session.companyId}:${branchId}:${orderNumber}`);
       const previous = await tx.invexPurchaseOrder.findFirst({
         where: { companyId: session.companyId, branchId, orderNumber },
-        select: { id: true, createdById: true, supplierName: true, orderDate: true, invoiceReference: true, controlNumber: true, invoiceDate: true, notes: true },
+        select: { id: true, createdById: true, supplierName: true, supplierTaxId: true, supplierTaxAddress: true, orderDate: true, invoiceReference: true, controlNumber: true, invoiceDate: true, notes: true },
       });
       if (previous) {
         const previousItems = await tx.invexPurchaseOrderItem.findMany({
@@ -206,7 +246,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
         });
         const sameItems = previousItems.length === combined.size && previousItems.every((item) =>
           combined.has(item.productId) && (item.invoiceDescription ?? "") === (descriptionByProduct.get(item.productId) ?? "") && new Prisma.Decimal(item.quantityOrdered).equals(decimalFromMilli(combined.get(item.productId)!)));
-        if (previous.createdById !== actor.id || previous.supplierName !== supplierName ||
+        if (previous.createdById !== actor.id || previous.supplierName !== supplierName || previous.supplierTaxId !== supplierTaxId || previous.supplierTaxAddress !== supplierTaxAddress ||
           previous.orderDate.toISOString().slice(0, 10) !== orderDateText ||
           previous.invoiceReference !== invoiceReference || previous.controlNumber !== controlNumber || (previous.invoiceDate?.toISOString().slice(0,10) ?? "") !== invoiceDateText || previous.notes !== notes || !sameItems) {
           throw new WarehouseError("Este intento ya guardó una orden diferente. Revisa el historial antes de crear otra.");
@@ -221,6 +261,8 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
           branchId,
           orderNumber,
           supplierName,
+          supplierTaxId,
+          supplierTaxAddress,
           orderDate,
           invoiceReference,
           controlNumber,
@@ -248,6 +290,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
     });
     revalidatePath("/");
     revalidatePath("/ordenes");
+    if (existingOrderId) revalidatePath(`/ordenes/${existingOrderId}`);
     revalidatePath("/reportes");
     return { ok: true, id };
   } catch (error) {
@@ -257,7 +300,7 @@ export async function createPurchaseOrder(formData: FormData): Promise<ActionRes
 
 export async function attachInvoiceToPurchaseOrder(
   purchaseOrderId: string,
-  attachment: { objectKey: string; contentType: string; sizeBytes: number },
+  attachment: { objectKey: string; contentType: string; sizeBytes: number; invoiceFields: InvoiceFields },
 ): Promise<{ success: true } | { success: false; error: string }> {
   const session = await requireInvexAdmin();
   if (!attachment || typeof attachment.objectKey !== "string" || typeof attachment.contentType !== "string" ||
@@ -266,6 +309,8 @@ export async function attachInvoiceToPurchaseOrder(
     return { success: false, error: "La factura o la orden no son válidas." };
   }
   const { objectKey, contentType, sizeBytes } = attachment;
+  const invoiceFields = validateInvoiceFields(attachment.invoiceFields);
+  if (invoiceFields === null) return { success: false, error: "Completa los datos fiscales y las líneas de la factura." };
   try {
     const branchId = branchIdOrThrow(session.branchId);
     const input = { companyId: session.companyId, branchId, purchaseOrderId, objectKey, contentType, sizeBytes };
@@ -297,6 +342,7 @@ export async function attachInvoiceToPurchaseOrder(
         data: {
           companyId: session.companyId, branchId, purchaseOrderId, objectKey: finalKey,
           contentType, sizeBytes: BigInt(sizeBytes), uploadedById: actor.id,
+          invoiceFields,
         },
         select: { id: true },
       });
