@@ -161,10 +161,10 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
         {searchMessage && <p role="status" className="mb-2 text-xs text-ink-muted">{searchMessage}</p>}
         {suggestionMessage && <p role="status" className="mb-2 text-xs text-ink-muted">{suggestionMessage}{" "}
           <button type="button" onClick={retrySuggestions} className="font-semibold text-brand">Reintentar</button></p>}
-        <p className="mb-2 text-xs text-ink-muted">En espacios estrechos, desliza la fila para ver todos los controles. ✓ indica selección automática.</p>
-        <div className="overflow-x-auto rounded-xl border border-line" role="region" aria-label="Productos de la orden" tabIndex={0}>
-          <div className="min-w-[25rem]">
-            <div aria-hidden="true" className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_3.75rem_2.5rem] sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_5rem_2.5rem] items-center gap-2 bg-surface-soft px-3 py-2 text-xs font-semibold text-ink-muted">
+        <p className="mb-2 text-xs text-ink-muted">✓ indica selección automática del catálogo.</p>
+        <div className="rounded-xl border border-line" role="region" aria-label="Productos de la orden">
+          <div>
+            <div aria-hidden="true" className="invex-order-line-head invex-order-line bg-surface-soft px-3 py-2 text-xs font-semibold text-ink-muted">
               <span>Descripción de factura</span><span>Producto del catálogo</span><span>Cantidad</span><span />
             </div>
             <div className="divide-y divide-line">
@@ -172,11 +172,15 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
                 const suggested = suggestions[line.description?.trim() ?? ""]?.products ?? [];
                 const suggestedIds = new Set(suggested.map(product => product.id));
                 const selected = [...suggested, ...options].find(product => product.id === line.productId);
-                return <div key={index} className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_3.75rem_2.5rem] sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_5rem_2.5rem] items-center gap-2 px-3 py-2">
+                return <div key={index} className="invex-order-line invex-order-line-card px-3 py-2">
+                  <div className="invex-order-description"><span className="invex-order-line-label">Descripción de factura</span>
                   <input aria-label={"Descripción de factura, línea " + (index + 1)} title={line.description || "Descripción de factura"}
                     required={Boolean(invoice)} value={line.description ?? ""} maxLength={500}
                     onChange={event => updateLine(index, { description: event.target.value, productId: "", selection: undefined })}
                     placeholder="Nombre del producto" className="h-11 min-w-0 w-full rounded-lg border border-line bg-surface px-2 text-sm outline-none focus:border-brand" />
+                    {line.description && line.description.length > 18 && <p className="invex-order-full-text">{line.description}</p>}
+                  </div>
+                  <div className="invex-order-catalog"><span className="invex-order-line-label">Producto del catálogo</span>
                   <select aria-label={"Producto del catálogo, línea " + (index + 1)} title={selected?.name ?? "Seleccionar producto"}
                     value={line.productId} onChange={event => updateLine(index, { productId: event.target.value, selection: "manual" })}
                     required className="h-11 min-w-0 w-full rounded-lg border border-line bg-surface px-2 text-xs outline-none focus:border-brand">
@@ -186,9 +190,14 @@ export function PurchaseOrderForm({ products, existing }: { products: ProductOpt
                     <optgroup label="Catálogo">{options.filter(product => !suggestedIds.has(product.id)).map(product =>
                       <option key={product.id} value={product.id}>{product.name}{product.sku ? " · " + product.sku : ""}</option>)}</optgroup>
                   </select>
+                    {selected && (selected.name.length + (selected.sku?.length ?? 0) > 18) &&
+                      <p className="invex-order-full-text">{selected.name}{selected.sku ? " · " + selected.sku : ""}</p>}
+                  </div>
+                  <div className="invex-order-quantity"><span className="invex-order-line-label">Cantidad</span>
                   <input aria-label={"Cantidad, línea " + (index + 1)} value={line.quantity}
                     onChange={event => updateLine(index, { quantity: event.target.value })} type="number" min="0.001" step="0.001" required inputMode="decimal"
                     className="h-11 min-w-0 w-full rounded-lg border border-line bg-surface px-2 text-sm outline-none focus:border-brand" />
+                  </div>
                   <button type="button" aria-label={"Eliminar línea " + (index + 1)} title="Eliminar línea"
                     onClick={() => setLines(current => current.filter((_, i) => i !== index))}
                     className="grid h-11 w-10 place-items-center rounded-lg border border-line bg-surface text-ink-muted hover:border-red hover:text-red focus-visible:outline-brand">

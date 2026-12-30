@@ -291,3 +291,71 @@ html[data-theme="dark"] .invex-donut::before { background: #303c54; }
 
 /* Una superficie clara conserva las tintas originales sobre fondos oscuros. */
 .invex-logo-on-dark, html[data-theme="dark"] .invex-logo { background: #fff; border-radius: 8px; padding: 4px 8px; }
+
+/* Las líneas se mantienen en una fila cuando hay espacio disponible. */
+.invex-order-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 5rem 2.5rem;
+  align-items: center;
+  gap: .5rem;
+}
+.invex-order-line > * { min-width: 0; }
+.invex-order-line-label { display: none; }
+.invex-order-line-card { align-items: start; }
+.invex-order-full-text {
+  margin-top: .3rem;
+  color: var(--ink-muted);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Los nombres, códigos y unidades pueden ser largos y carecer de espacios. */
+.invex-content, .invex-welcome { overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  :where(.invex-content) :where(div, section, article, header, footer, form, fieldset, label, nav, aside, dl, dt, dd, p, h1, h2, h3, h4):where(:not([class*="min-w-"])) {
+    min-width: 0;
+  }
+  :where(.invex-content) :where(input, select, textarea) { min-width: 0; max-width: 100%; }
+  :where(.invex-content) :where(.truncate) {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+@media (max-width: 639px) {
+  .invex-panel-head { flex-wrap: wrap; }
+  .invex-hero { overflow: visible; }
+  .invex-hero > div { min-width: 0; }
+  .invex-hero-number { font-size: clamp(30px, 10vw, 43px); }
+  .invex-hero-chip { max-width: 100%; flex-wrap: wrap; }
+  .invex-quick { min-width: 0; }
+  .invex-quick-icon { flex: none; }
+  .invex-period {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+    border-radius: 1rem;
+  }
+  .invex-period a { white-space: normal; text-align: center; }
+  .invex-order-line-head { display: none; }
+  .invex-order-line-card {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    align-items: end;
+    gap: .65rem .5rem;
+    padding: .75rem;
+  }
+  .invex-order-description, .invex-order-catalog { grid-column: 1 / -1; }
+  .invex-order-line-label {
+    display: block;
+    margin-bottom: .3rem;
+    color: var(--ink-muted);
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .invex-invoice-line { grid-template-columns: minmax(0, 1fr) 2.5rem; }
+  .invex-invoice-line > label:first-child { grid-column: 1 / -1; }
+  .invex-invoice-line input { min-width: 0; }
+}

@@ -115,7 +115,7 @@ export function InvoiceUpload({ purchaseOrderId, onUploaded, disabled = false }:
           </label>)}
         </div>
         <h4 className="text-sm font-semibold">Productos de la factura</h4>
-        {fields.descriptions.map((description, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_4.5rem_2.5rem] items-end gap-2">
+        {fields.descriptions.map((description, index) => <div key={index} className="invex-invoice-line grid grid-cols-[minmax(0,1fr)_4.5rem_2.5rem] items-end gap-2">
           <label className="text-xs text-ink-muted">Descripción<input required maxLength={500} value={description}
             onChange={event => updateLine(index, "descriptions", event.target.value)}
             className="mt-1 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink" /></label>
