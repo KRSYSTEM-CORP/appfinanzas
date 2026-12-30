@@ -68,7 +68,7 @@ function compile(path) {
 // Stub framework boundaries only. The warehouse action and idempotency code
 // execute unchanged, with Prisma and the runtime DB role.
 const originalLoad = Module._load;
-let actions;
+let actions, suggestionsAction;
 try {
   Module._load = function (request, ...rest) {
     if (request === "next/cache") return { revalidatePath() {} };
@@ -84,14 +84,16 @@ try {
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
     if (request === "@/lib/purchase-order-version") return compile(join(base, "lib/purchase-order-version.ts"));
     if (request === "@/lib/invoice-review") return compile(join(base, "lib/invoice-review.ts"));
+    if (request === "@/lib/invoice-product-match") return compile(join(base, "lib/invoice-product-match.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {},
       finalInvoiceObjectKey: input => input.objectKey,
       finalizeInvoiceObject: async input => ({ objectKey: input.objectKey }) };
     if (request === "@/lib/purchase-order-lock") return compile(join(base, "lib/purchase-order-lock.ts"));
-    if (request === "@/lib/rate-limit") return {};
+    if (request === "@/lib/rate-limit") return { consumeRateLimit: async () => true };
     return originalLoad.call(this, request, ...rest);
   };
   actions = compile(join(base, "lib/warehouse-actions.ts"));
+  suggestionsAction = compile(join(base, "lib/invoice-product-suggestions.ts")).suggestInvoiceProducts;
 } finally { Module._load = originalLoad; }
 
 const as = (ctx, fn) => sessions.run(ctx, fn);
@@ -121,6 +123,10 @@ test("real manual receipt actions serialize retries and initial stock, enforce t
     const a = await fixture("A"), b = await fixture("B");
     const p1 = await a.product("Caja", 6), p2 = await a.product("Segundo"), p3 = await a.product("Histórico"), p4 = await a.product("Descuadrado");
     const foreign = await b.product("Ajeno");
+    const suggestions = await as(a.ctx, () => suggestionsAction(["Caja", "Ajeno"]));
+    assert.equal(suggestions.ok, true);
+    assert.equal(suggestions.suggestions[0].automaticId, p1.id);
+    assert.equal(suggestions.suggestions[1].products.some(p => p.id === foreign.id), false);
     // Invoice fields and lines are saved together, and stale or received orders cannot be rewritten.
     const { purchaseOrderVersion } = await import("../lib/purchase-order-version.ts");
     const orderForm = (extra = {}) => {

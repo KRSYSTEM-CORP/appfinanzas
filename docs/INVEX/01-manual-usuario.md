@@ -118,6 +118,8 @@ Mientras esperas, no tendrás acceso al almacén ni a otros módulos. Una empres
 
 En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer el proveedor, RIF, dirección fiscal, fecha, número de factura, número de control, descripciones y cantidades. Revisa los campos y selecciona el producto del catálogo para cada línea que no coincida exactamente. Los datos ilegibles quedan para completar manualmente. La fecha de compra es independiente.
 
+Cada producto aparece en una fila con su descripción, producto del catálogo, cantidad y botón para eliminar. En pantallas estrechas puedes deslizar la fila horizontalmente. Al leer o editar una descripción, INVEX busca productos similares en la sucursal. Selecciona automáticamente una coincidencia exacta de nombre o SKU cuando es única y la marca con ✓. Las coincidencias aproximadas se ofrecen para selección manual. La cantidad se completa cuando se reconoce en la factura.
+
 Para una orden existente sin recepciones, abre **Leer factura y revisar datos** desde su detalle. Revisa los cambios antes de guardarlos. En órdenes con recepciones, carga la factura y revisa sus datos antes de guardarla. Estos datos quedan disponibles en **Ver datos de la factura** dentro del historial. Las entradas y líneas de la orden se conservan.
 
 Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Las imágenes pueden comprimirse. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.

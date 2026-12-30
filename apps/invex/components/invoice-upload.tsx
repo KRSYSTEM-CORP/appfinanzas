@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { FileUp, LoaderCircle } from "lucide-react";
+import { FileUp, LoaderCircle, Trash2 } from "lucide-react";
 import { prepareInvoiceFile, type InvoiceUploadContentType } from "@/lib/compress-invoice";
 import { emptyInvoiceFields, normalizeSupplierTaxId, validateInvoiceFields } from "@/lib/invoice-review";
 import type { InvoiceFields } from "@/lib/invoice-extraction";
@@ -115,7 +115,7 @@ export function InvoiceUpload({ purchaseOrderId, onUploaded, disabled = false }:
           </label>)}
         </div>
         <h4 className="text-sm font-semibold">Productos de la factura</h4>
-        {fields.descriptions.map((description, index) => <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_100px_40px]">
+        {fields.descriptions.map((description, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_4.5rem_2.5rem] items-end gap-2">
           <label className="text-xs text-ink-muted">Descripción<input required maxLength={500} value={description}
             onChange={event => updateLine(index, "descriptions", event.target.value)}
             className="mt-1 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink" /></label>
@@ -125,7 +125,7 @@ export function InvoiceUpload({ purchaseOrderId, onUploaded, disabled = false }:
           <button type="button" disabled={fields.descriptions.length <= 1} aria-label="Quitar línea"
             onClick={() => setFields(current => ({ ...current, descriptions: current.descriptions.filter((_, i) => i !== index),
               quantities: current.quantities.filter((_, i) => i !== index) }))}
-            className="self-end h-10 rounded-lg border border-line disabled:opacity-40">×</button>
+            className="grid h-10 place-items-center rounded-lg border border-line text-ink-muted hover:text-red disabled:opacity-40"><Trash2 className="size-4" aria-hidden="true" /></button>
         </div>)}
         <button type="button" disabled={fields.descriptions.length >= 100}
           onClick={() => setFields(current => ({ ...current, descriptions: [...current.descriptions, ""], quantities: [...current.quantities, ""] }))}
