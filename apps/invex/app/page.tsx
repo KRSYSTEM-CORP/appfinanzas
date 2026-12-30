@@ -85,7 +85,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return <AppShell session={session} active="/">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="invex-page-title">Inicio</h1>
+      <h1 className="invex-page-title">Dashboard</h1>
       <nav aria-label="Periodo de actividad" className="invex-period">
         {dashboardPeriods.map(([key, label]) => <Link key={key} href={`/?periodo=${key}`} aria-current={window.period === key ? "true" : undefined}>{label}</Link>)}
       </nav>

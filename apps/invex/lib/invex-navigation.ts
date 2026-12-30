@@ -10,7 +10,7 @@ type NavigationPermissions = {
 };
 
 export function invexNavigation(session: NavigationPermissions) {
-  const items: NavItem[] = [{ href: "/", label: "Inicio", icon: "home", group: "Operación" }];
+  const items: NavItem[] = [{ href: "/", label: "Dashboard", icon: "home", group: "Operación" }];
   if (session.canManageWarehouse) items.push({ href: "/inventario", label: "Almacén", icon: "warehouse", group: "Operación" });
   if (session.canManagePurchases) {
     items.push({ href: "/recepciones", label: "Entradas con orden", icon: "in", group: "Operación" });
