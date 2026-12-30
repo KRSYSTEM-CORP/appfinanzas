@@ -48,7 +48,7 @@ La opción depende del navegador y del dispositivo. La instalación crea un acce
 
 1. Con permiso de compras, entra en **Órdenes de compra** y elige **Nueva orden**.
 2. Indica proveedor, fecha, referencia de factura si existe y notas opcionales. Agrega los productos y sus cantidades. Registra el producto desde la opción disponible si aún no existe.
-3. Guarda la orden. La orden queda en el historial y por sí sola no aumenta las existencias. Adjunta la factura cuando corresponda desde el detalle de la orden.
+3. Puedes cargar la factura en el formulario para revisar los datos reconocidos. Guarda la orden para conservarla en el historial. La orden por sí sola no aumenta las existencias.
 4. Abre la recepción asociada a la orden. Escanea cada código con la cámara o el lector físico y registra la cantidad de empaques o unidades indicada. Revisa la equivalencia, el lote y los demás datos que solicite la pantalla.
 5. Revisa las líneas y confirma la entrada. Las existencias cambian al confirmar la recepción.
 
@@ -116,6 +116,8 @@ Mientras esperas, no tendrás acceso al almacén ni a otros módulos. Una empres
 
 ## Orden de compra desde factura
 
-En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer proveedor, fecha de factura, número de factura, número de control y descripciones. Revisa los campos y selecciona el producto del catálogo y la cantidad de cada línea. Los datos ilegibles quedan para completar manualmente. La fecha de compra se conserva como campo independiente.
+En **Órdenes**, selecciona **Cargar factura PDF o imagen**. INVEX intenta reconocer el proveedor, RIF, dirección fiscal, fecha, número de factura, número de control, descripciones y cantidades. Revisa los campos y selecciona el producto del catálogo para cada línea que no coincida exactamente. Los datos ilegibles quedan para completar manualmente. La fecha de compra es independiente.
+
+Para una orden existente sin recepciones, abre **Leer factura y revisar datos** desde su detalle. Revisa los cambios antes de guardarlos. En órdenes con recepciones, carga la factura y revisa sus datos antes de guardarla. Estos datos quedan disponibles en **Ver datos de la factura** dentro del historial. Las entradas y líneas de la orden se conservan.
 
 Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Las imágenes pueden comprimirse. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.

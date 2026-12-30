@@ -435,6 +435,8 @@ model InvexPurchaseOrder {
   branchId         String
   orderNumber      String
   supplierName     String
+  supplierTaxId    String?
+  supplierTaxAddress String?
   orderDate        DateTime @db.Date
   invoiceReference String?
   controlNumber    String?
@@ -475,6 +477,7 @@ model InvexPurchaseOrderAttachment {
   objectKey       String   @unique
   contentType     String
   sizeBytes       BigInt
+  invoiceFields   Json?
   uploadedById    String?
   createdAt       DateTime @default(now())
 

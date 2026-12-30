@@ -56,6 +56,8 @@ try {
     if (request === "@/lib/tenant") return compile(join(base, "lib/tenant.ts"));
     if (request === "@/lib/dispatch-lots") return compile(join(base, "lib/dispatch-lots.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
+    if (request === "@/lib/purchase-order-version") return compile(join(base, "lib/purchase-order-version.ts"));
+    if (request === "@/lib/invoice-review") return compile(join(base, "lib/invoice-review.ts"));
     if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
     if (request === "@/lib/purchase-order-lock" || request === "@/lib/rate-limit") return {};

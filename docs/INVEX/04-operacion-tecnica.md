@@ -100,4 +100,6 @@ La versión anterior desconoce las reservas. Si se revierte solo la imagen, la b
 
 La migración aditiva `20261230020000_invex_profiles_invoices` añade la configuración de acceso compartido y los campos de factura. El acceso compartido permanece desactivado para empresas existentes hasta que un administrador lo active. Antes de publicar, respalda únicamente `kr_invex`, verifica el respaldo y aplica la migración con autorización del propietario.
 
+La migración `20261231010000_invex_invoice_supplier_fiscal` añade los datos fiscales de la orden y los datos revisados de cada factura adjunta. Los campos son opcionales para conservar registros anteriores. Respalda y verifica únicamente `kr_invex` antes de aplicarla. Comprueba la salud de Invex y el acceso público después de publicar. Las recepciones existentes conservan sus líneas.
+
 La imagen de aplicación incluye los recursos locales de reconocimiento en español. Comprueba la lectura de un PDF con texto, un PDF escaneado y una foto en un entorno de pruebas. La carga privada del archivo requiere la configuración R2 existente.

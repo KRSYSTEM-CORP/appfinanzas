@@ -1,5 +1,6 @@
 export type InvoiceDraft = {
   supplier: string; invoiceDate: string; reference: string; control: string;
+  taxId?: string; taxAddress?: string;
   lines: { productId: string; quantity: string; description?: string }[];
   hasFile: boolean;
 };
@@ -10,7 +11,7 @@ export function emptyInvoiceDraft(): InvoiceDraft {
 }
 
 export function invoiceDraftHasData(draft: InvoiceDraft): boolean {
-  return Boolean(draft.hasFile || draft.supplier || draft.invoiceDate || draft.reference || draft.control ||
+  return Boolean(draft.hasFile || draft.supplier || draft.taxId || draft.taxAddress || draft.invoiceDate || draft.reference || draft.control ||
     draft.lines.length !== 1 || draft.lines.some(line =>
       line.productId || line.description || line.quantity !== "1"));
 }

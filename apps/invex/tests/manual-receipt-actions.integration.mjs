@@ -82,8 +82,13 @@ try {
     if (request === "@/lib/dispatch-signature") return compile(join(base, "lib/dispatch-signature.ts"));
     if (request === "@/lib/dispatch-lots") return compile(join(base, "lib/dispatch-lots.ts"));
     if (request === "@/lib/warehouse-idempotency") return compile(join(base, "lib/warehouse-idempotency.ts"));
-    if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {} };
-    if (request === "@/lib/purchase-order-lock" || request === "@/lib/rate-limit") return {};
+    if (request === "@/lib/purchase-order-version") return compile(join(base, "lib/purchase-order-version.ts"));
+    if (request === "@/lib/invoice-review") return compile(join(base, "lib/invoice-review.ts"));
+    if (request === "@/lib/r2") return { InvoiceFileValidationError: class extends Error {},
+      finalInvoiceObjectKey: input => input.objectKey,
+      finalizeInvoiceObject: async input => ({ objectKey: input.objectKey }) };
+    if (request === "@/lib/purchase-order-lock") return compile(join(base, "lib/purchase-order-lock.ts"));
+    if (request === "@/lib/rate-limit") return {};
     return originalLoad.call(this, request, ...rest);
   };
   actions = compile(join(base, "lib/warehouse-actions.ts"));
@@ -116,6 +121,48 @@ test("real manual receipt actions serialize retries and initial stock, enforce t
     const a = await fixture("A"), b = await fixture("B");
     const p1 = await a.product("Caja", 6), p2 = await a.product("Segundo"), p3 = await a.product("Histórico"), p4 = await a.product("Descuadrado");
     const foreign = await b.product("Ajeno");
+    // Invoice fields and lines are saved together, and stale or received orders cannot be rewritten.
+    const { purchaseOrderVersion } = await import("../lib/purchase-order-version.ts");
+    const orderForm = (extra = {}) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ operationId: id(), supplierName: "Proveedor C.A.",
+        supplierTaxId: "J-12345678-9", supplierTaxAddress: "Avenida Bolívar 12", orderDate: "2026-12-12",
+        invoiceDate: "2026-12-11", invoiceReference: "000123", controlNumber: "00-123", invoiceProvided: "1",
+        productId: p1.id, quantity: "2", invoiceDescription: "Caja de tornillos", ...extra })) form.set(key, value);
+      return form;
+    };
+    const order = ok(await as(a.ctx, () => actions.createPurchaseOrder(orderForm()))).id;
+    const orderSnapshot = async () => {
+      const row = await db.invexPurchaseOrder.findUniqueOrThrow({ where: { id: order } });
+      const items = await db.invexPurchaseOrderItem.findMany({ where: { purchaseOrderId: order } });
+      return { row, items, version: purchaseOrderVersion(row, items) };
+    };
+    const initial = await orderSnapshot();
+    assert.equal(initial.row.supplierTaxId, "J-12345678-9");
+    assert.equal(initial.row.supplierTaxAddress, "Avenida Bolívar 12");
+    assert.equal(initial.items[0].invoiceDescription, "Caja de tornillos");
+    const edit = () => orderForm({ existingOrderId: order, orderVersion: initial.version, quantity: "3" });
+    bad(await as(b.ctx, () => actions.createPurchaseOrder(edit())));
+    ok(await as(a.ctx, () => actions.createPurchaseOrder(edit())));
+    bad(await as(a.ctx, () => actions.createPurchaseOrder(edit())));
+    const updated = await orderSnapshot();
+    assert.equal(Number(updated.items[0].quantityOrdered), 3);
+    const draftReceipt = ok(await as(a.ctx, () => actions.createReceipt({
+      purchaseOrderId: order, operationId: id(), warehouseId: a.warehouse.id,
+    }))).id;
+    bad(await as(a.ctx, () => actions.createPurchaseOrder(orderForm({ existingOrderId: order, orderVersion: updated.version }))));
+    const invoiceFields = { supplierName: "Proveedor C.A.", supplierTaxId: "J123456789", supplierTaxAddress: "Avenida Bolívar 12",
+      invoiceDate: "2026-12-11", invoiceReference: "000123", controlNumber: "00-123",
+      descriptions: ["Caja de tornillos"], quantities: ["3"] };
+    const attachment = { objectKey: id(), contentType: "image/jpeg", sizeBytes: 100, invoiceFields };
+    const invalid = await as(a.ctx, () => actions.attachInvoiceToPurchaseOrder(order, { ...attachment, invoiceFields: { ...invoiceFields, quantities: ["0"] } }));
+    assert.equal(invalid.success, false);
+    const attached = await as(a.ctx, () => actions.attachInvoiceToPurchaseOrder(order, attachment));
+    assert.equal(attached.success, true);
+    const stored = await db.invexPurchaseOrderAttachment.findUniqueOrThrow({ where: { objectKey: attachment.objectKey } });
+    assert.equal(stored.invoiceFields.supplierTaxId, "J-12345678-9");
+    assert.deepEqual(stored.invoiceFields.quantities, ["3"]);
+    await db.invexReceipt.delete({ where: { id: draftReceipt } });
     const create = (kind = "INITIAL", operationId = id()) => as(a.ctx, () =>
       actions.createManualReceipt({ operationId, kind, reason: "Registro de prueba", warehouseId: a.warehouse.id }));
     const scan = (receiptId, code, packageCount = "1", operationId = id(), ctx = a.ctx) => as(ctx, () =>
@@ -185,6 +232,9 @@ test("real manual receipt actions serialize retries and initial stock, enforce t
     assert.ok(rolledBack.every((p) => Number(p.stock) === 0));
   } finally {
     for (const companyId of companies) {
+      await db.invexPurchaseOrderAttachment.deleteMany({ where: { companyId } });
+      await db.invexPurchaseOrderItem.deleteMany({ where: { companyId } });
+      await db.invexPurchaseOrder.deleteMany({ where: { companyId } });
       await db.stockMovement.deleteMany({ where: { companyId } });
       await db.invexInventoryLevel.deleteMany({ where: { companyId } });
       await db.invexManualReceiptItem.deleteMany({ where: { companyId } });
