@@ -126,3 +126,15 @@ test("ignora una etiqueta de control sin un número de control válido próximo"
   const f = parseInvoiceText("Proveedor: Central\nControl\nFecha: 05/12/2026\nTotal 25,00");
   assert.equal(f.controlNumber, "");
 });
+
+test("recupera filas si OCR pierde los dos primeros títulos de una tabla clara", () => {
+  const layout = [
+    "Códgio Descrpión | Cant. | Precio | Total",
+    "A123 | Tornillo acero | 2 | 12,00 | 24,00",
+    "Total 24,00",
+  ].join("\n");
+  const f = parseInvoiceText("", layout);
+  assert.deepEqual(f.descriptions, ["Tornillo acero"]);
+  assert.deepEqual(f.quantities, ["2"]);
+  assert.deepEqual(parseInvoiceText("Texto ilegible Cant.").descriptions, []);
+});

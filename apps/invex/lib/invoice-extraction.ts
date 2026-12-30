@@ -37,6 +37,15 @@ function headerColumns(line: string): Column[] | null {
   const columns = matches.map(match => columnKind(match[0]));
   const residue = normalized.replace(columnToken, "").replace(/[\s|:.,/()%-]/g, "");
   if (!residue) return columns;
+  // On a photographed table OCR sometimes misses both first headings but
+  // correctly reads Cant./Precio/Total. Infer the two preceding columns only
+  // when their labels are short words and all three trailing headings agree.
+  if (columns[0] === "quantity" && columns[1] === "money" && columns[2] === "money") {
+    const prefix = normalized.slice(0, matches[0].index).trim().replace(/\|/g, " ").trim().split(/\s+/);
+    const suffix = normalized.slice((matches[2].index ?? 0) + matches[2][0].length).replace(/[\s|:.,/()%-]/g, "");
+    if (prefix.length === 2 && prefix.every(word => /^[a-z]{2,16}$/.test(word)) &&
+        (!suffix || /^[a-z]$/.test(suffix))) return ["code", "description", ...columns.slice(0, 3)];
+  }
   // A photographed header can contain an unreadable code label or a border
   // mistaken for a letter. Accept this only with three distinct known columns.
   if (!columns.includes("description") || !columns.includes("quantity") ||
