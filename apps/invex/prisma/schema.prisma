@@ -534,6 +534,7 @@ model InvexDispatch {
   recipientName String?
   confirmedByName String?
   signatureData Json?
+  reservedUntil DateTime? @db.Timestamp(3)
 
   @@unique([companyId, sequenceNumber])
   @@unique([companyId, branchId, id, warehouseId])
@@ -563,6 +564,27 @@ model InvexDispatchItem {
 
   @@index([companyId, branchId, dispatchId])
   @@index([companyId, branchId, productId])
+}
+
+// Draft allocations become the historical breakdown of the signed movement.
+// Tenant scope, line identity and immutability are enforced by the SQL migration.
+model InvexDispatchLot {
+  companyId      String
+  branchId       String
+  dispatchId     String
+  dispatchItemId String
+  warehouseId    String
+  productId      String
+  locationId     String
+  locationCode   String
+  levelId        String
+  batchNumber    String?
+  expirationDate DateTime? @db.Date
+  quantity       Decimal   @db.Decimal(14, 3)
+
+  @@id([dispatchItemId, levelId])
+  @@index([companyId, branchId, dispatchId], map: "dispatch_lot_document_idx")
+  @@index([companyId, branchId, productId, levelId], map: "dispatch_lot_available_idx")
 }
 
 model InvexBarcodeScanEvent {
