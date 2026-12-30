@@ -21,9 +21,9 @@ La identidad de instalación utiliza el logotipo completo INVEX en negro azulado
 
 La opción depende del navegador y del dispositivo. La instalación crea un acceso a Invex con su icono. Se necesita conexión para consultar o guardar movimientos.
 
-## Inicio y almacén
+## Dashboard y almacén
 
-- En **Inicio** consulta los indicadores disponibles para tu perfil y el período de actividad.
+- En **Dashboard** consulta los indicadores disponibles para tu perfil y el período de actividad.
 - En **Almacén** consulta productos, cantidades y ubicaciones. Busca por nombre o código y usa el filtro de stock bajo cuando corresponda.
 - Si una lista tiene varias páginas, usa **Anterior** y **Siguiente** para consultar registros más antiguos. Los filtros de búsqueda se conservan al cambiar de página.
 - Los módulos visibles dependen del rol asignado por el administrador de la empresa. Si falta uno, solicita la revisión de permisos.

@@ -5,7 +5,7 @@ import { InvexLogo } from "@/components/invex-logo";
 export function InvexWelcome() {
   return <main className="invex-welcome">
     <header className="invex-welcome-header">
-      <Link href="/" aria-label="Invex, inicio"><InvexLogo /></Link>
+      <Link href="/" aria-label="Invex, dashboard"><InvexLogo /></Link>
       <div className="invex-welcome-actions">
         <Link href="/login" className="invex-welcome-login">Iniciar sesión</Link>
         <Link href="/registro" className="invex-welcome-register">Registrar empresa <ArrowRight size={16} /></Link>
@@ -25,7 +25,7 @@ export function InvexWelcome() {
           <div className="invex-preview-window" aria-hidden="true">
             <div className="invex-preview-top"><InvexLogo compact /><span>Vista previa</span></div>
             <div className="invex-preview-content">
-              <div className="invex-preview-title">Inicio</div>
+              <div className="invex-preview-title">Dashboard</div>
               <div className="invex-preview-hero">
                 <div><small>Existencias actuales</small><strong>Almacén</strong></div>
                 <div className="invex-preview-donut"><Boxes size={25} /></div>

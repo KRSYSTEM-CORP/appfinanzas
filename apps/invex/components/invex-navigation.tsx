@@ -109,7 +109,7 @@ export function InvexFrame({ items, company, branch, person, role, logoutAction,
 
   return <div className="invex-shell">
     <aside className="invex-sidebar">
-      <Link href={items[0]?.href ?? "/"} className="invex-side-logo" aria-label="Invex, inicio"><InvexLogo /><span>Inventario y movimientos</span></Link>
+      <Link href={items[0]?.href ?? "/"} className="invex-side-logo" aria-label="Invex, dashboard"><InvexLogo /><span>Inventario y movimientos</span></Link>
       <div className="invex-workspace"><span className="invex-workspace-icon"><Boxes size={19} /></span>
         <span className="min-w-0"><strong>{company}</strong><small>{branch}</small></span>
       </div>
