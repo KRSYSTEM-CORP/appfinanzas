@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { switchProfileAndRedirect } from "@/lib/profile-actions";
+import { switchProfile } from "@/lib/profile-actions";
 const IDLE_MS=15*60_000;
 export function ProfileAutoLock() {
   const router=useRouter();
@@ -10,7 +10,7 @@ export function ProfileAutoLock() {
     const check=()=>{
       if(!locking && Date.now()-last>=IDLE_MS){
         locking=true;
-        void switchProfileAndRedirect().catch(()=>{locking=false;router.replace("/login");});
+        void switchProfile().then(result=>router.replace(result.success ? "/perfiles" : "/login")).catch(()=>{locking=false;router.replace("/login");});
       }
     };
     const activity=()=>{check();if(!locking)last=Date.now();};
