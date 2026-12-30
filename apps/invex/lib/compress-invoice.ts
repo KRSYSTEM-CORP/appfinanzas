@@ -86,7 +86,8 @@ function drawAtEdge(image: DecodedImage, edge: number): HTMLCanvasElement {
 
 export async function prepareInvoiceFile(source: File): Promise<PreparedInvoiceFile> {
   const extension = source.name.split(".").pop()?.toLowerCase() ?? "";
-  const type = source.type.toLowerCase() || typesByExtension[extension] || "";
+  const reportedType = source.type.toLowerCase();
+  const type = (!reportedType || reportedType === "application/octet-stream" ? typesByExtension[extension] : reportedType) || "";
   const file = type === source.type ? source : new File([source], source.name, { type });
   if (type === "application/pdf") {
     if (file.size < 1) throw fileError("El PDF está vacío.");
@@ -97,41 +98,43 @@ export async function prepareInvoiceFile(source: File): Promise<PreparedInvoiceF
   if (file.size < 1) throw fileError("La imagen está vacía.");
   if (file.size > MAX_SOURCE_IMAGE_BYTES) throw fileError("La foto original no puede superar 32 MB.");
 
-  let image: DecodedImage;
-  try {
-    image = await decodeImage(file);
-  } catch {
-    if (type !== "image/heic" && type !== "image/heif" && !["heic", "heif"].includes(extension))
-      throw fileError("No se pudo leer esta imagen. Prueba con otra foto.");
-    try {
-      // Load the decoder only on browsers without native HEIC support.
-      const { default: heic2any } = await import("heic2any");
-      const converted = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.98 });
-      image = await decodeImage(Array.isArray(converted) ? converted[0] : converted);
-    } catch {
-      throw fileError("No se pudo convertir esta foto HEIC. Intenta exportarla como JPEG.");
+  let readableSource: File = file;
+  if (type === "image/heic" || type === "image/heif") {
+    const response = await fetch("/api/invoices/convert-heic", {
+      method: "POST", headers: { "Content-Type": type }, body: file,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as { error?: string } | null;
+      throw fileError(error?.error || "No se pudo convertir la foto HEIC.");
     }
+    readableSource = new File([await response.blob()], "factura.jpg", { type: "image/jpeg" });
   }
+  let image: DecodedImage;
+  try { image = await decodeImage(readableSource); }
+  catch { throw fileError("No se pudo leer esta imagen. Prueba con otra foto."); }
   try {
     if (image.width < 1 || image.height < 1 || image.width * image.height > 60_000_000)
       throw fileError("La foto tiene dimensiones no admitidas.");
     // Keep fine print for recognition. Storage compression must not reduce OCR quality.
-    let readCanvas = drawAtEdge(image, READ_EDGE);
-    let readBlob = await encodeCanvas(readCanvas, "image/jpeg", 0.96);
-    for (const quality of [0.92, 0.88, 0.84]) {
-      if (readBlob.size <= MAX_READ_BYTES) break;
-      readBlob = await encodeCanvas(readCanvas, "image/jpeg", quality);
-    }
-    for (let edge = 3000; readBlob.size > MAX_READ_BYTES && edge >= 2200; edge -= 400) {
+    let readFile = readableSource;
+    if (type !== "image/heic" && type !== "image/heif") {
+      let readCanvas = drawAtEdge(image, READ_EDGE);
+      let readBlob = await encodeCanvas(readCanvas, "image/jpeg", 0.96);
+      for (const quality of [0.92, 0.88, 0.84]) {
+        if (readBlob.size <= MAX_READ_BYTES) break;
+        readBlob = await encodeCanvas(readCanvas, "image/jpeg", quality);
+      }
+      for (let edge = 3000; readBlob.size > MAX_READ_BYTES && edge >= 2200; edge -= 400) {
+        readCanvas.width = 0;
+        readCanvas.height = 0;
+        readCanvas = drawAtEdge(image, edge);
+        readBlob = await encodeCanvas(readCanvas, "image/jpeg", 0.9);
+      }
+      if (readBlob.size > MAX_READ_BYTES) throw fileError("La foto es demasiado grande para leerla.");
+      readFile = namedFile(readBlob, file.name);
       readCanvas.width = 0;
       readCanvas.height = 0;
-      readCanvas = drawAtEdge(image, edge);
-      readBlob = await encodeCanvas(readCanvas, "image/jpeg", 0.9);
     }
-    if (readBlob.size > MAX_READ_BYTES) throw fileError("La foto es demasiado grande para leerla.");
-    const readFile = namedFile(readBlob, file.name);
-    readCanvas.width = 0;
-    readCanvas.height = 0;
 
     const archiveCanvas = drawAtEdge(image, ARCHIVE_EDGE);
     let archive = await encodeArchive(archiveCanvas, 0.84);

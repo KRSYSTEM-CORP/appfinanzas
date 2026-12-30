@@ -138,3 +138,9 @@ test("recupera filas si OCR pierde los dos primeros títulos de una tabla clara"
   assert.deepEqual(f.quantities, ["2"]);
   assert.deepEqual(parseInvoiceText("Texto ilegible Cant.").descriptions, []);
 });
+
+test("une la dirección fiscal del emisor cuando continúa en la siguiente línea", () => {
+  const f = parseInvoiceText("Dirección fiscal\nAv. Central, Local 12, Piso 1\nUrb. Norte, Ciudad, Estado, Zona Postal 1234\nRIF: J-12345678-9\nCliente: Ejemplo\nDirección: Calle del cliente");
+  assert.match(f.supplierTaxAddress, /Av\. Central.*Urb\. Norte.*1234/);
+  assert.doesNotMatch(f.supplierTaxAddress, /cliente/i);
+});

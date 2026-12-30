@@ -122,7 +122,7 @@ En computadora, cada producto aparece en una fila con su descripción, producto 
 
 Para una orden existente sin recepciones, abre **Leer factura y revisar datos** desde su detalle. Revisa los cambios antes de guardarlos. En órdenes con recepciones, carga la factura y revisa sus datos antes de guardarla. Estos datos quedan disponibles en **Ver datos de la factura** dentro del historial. Las entradas y líneas de la orden se conservan.
 
-Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Las imágenes pueden comprimirse. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.
+Al guardar, INVEX intenta adjuntar el archivo a la orden. Si aparece un aviso de carga pendiente, abre la sección **Factura de compra** y vuelve a adjuntarlo. Se admiten fotos HEIC/HEIF del teléfono, además de JPEG, PNG y WebP. INVEX convierte las fotos HEIC para la lectura y comprime la copia que se guarda en el historial. La lectura usa una copia de mayor resolución para conservar el texto pequeño y puede releer el encabezado. Si una foto está borrosa o un campo no se reconoce, revisa y completa el dato antes de guardar. Se admiten hasta ocho páginas de PDF y hasta cuatro páginas escaneadas para reconocimiento de texto.
 
 ## Uso en pantallas pequeñas
 

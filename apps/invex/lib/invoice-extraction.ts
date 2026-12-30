@@ -196,16 +196,25 @@ export function parseInvoiceText(text: string, layoutText?: string): InvoiceFiel
     }
   }
   let supplierTaxAddress = field("domicilio fiscal|direcci[oó]n fiscal|direcci[oó]n del proveedor", undefined, supplierLines).slice(0, 300);
-  if (!supplierTaxAddress) {
-    const taxIndex = rawSupplierLines.findIndex(line => taxIdPattern.test(line));
-    const nearby = taxIndex >= 0 ? rawSupplierLines.slice(Math.max(0, taxIndex - 5), taxIndex + 3) : [];
-    for (const line of nearby) {
-      const street = line.match(/\b(?:avenida|av\.|calle|urbanizaci[oó]n|sector)\s+[^|]+/i)?.[0];
-      if (!street) continue;
-      const address = street.split(/\s+(?:n[°ºo.]?\s+de\s+control|rif\b|nit\b|fecha\b|tel[eé]fono\b)/i)[0].trim();
-      if (address.length >= 8 && address.length <= 300) { supplierTaxAddress = address; break; }
+  if (supplierTaxAddress.length < 5 || !/[\p{L}]{3,}/u.test(supplierTaxAddress)) supplierTaxAddress = "";
+  // Fiscal addresses often wrap over two printed lines beneath the issuer's heading.
+  const streetIndex = rawSupplierLines.findIndex(line => /\b(?:avenida|av\.|calle|urbanizaci[oó]n|sector)\s+/i.test(line));
+  if (streetIndex >= 0) {
+    const street = rawSupplierLines[streetIndex].match(/\b(?:avenida|av\.|calle|urbanizaci[oó]n|sector)\s+[^|]+/i)?.[0] ?? "";
+    const parts = [street.split(/\s+(?:n[°ºo.]?\s+de\s+control|rif\b|nit\b|fecha\b|tel[eé]fono\b)/i)[0].trim()];
+    for (const rawNext of rawSupplierLines.slice(streetIndex + 1, streetIndex + 3)) {
+      // A control label in the adjacent column may share this OCR line.
+      const next = rawNext.split(/\s+(?:n[°ºo.]?\s*)?(?:de\s+)?control\b/i)[0]
+        .replace(/\s+\S{1,3}[”"°º]$/, "").trim();
+      if (next.length > 180 || /@|\b(?:rif|nit|tel[eé]fono|control|factura|cliente|fecha|correo)\b|\d{4}[-.]\d{2}/i.test(next)) break;
+      const locality = next.match(/\b(?:urb\.|urbanizaci[oó]n|zona\s+postal|municipio|estado)\s*/i);
+      if (!locality && (next.match(/,/g)?.length ?? 0) < 2) break;
+      parts.push((locality ? next.slice(locality.index) : next).replace(/^[^\p{L}\d]+/u, "").trim());
     }
+    const address = parts.join(" ").trim();
+    if (address.length >= 8 && address.length <= 300 && address.length > supplierTaxAddress.length) supplierTaxAddress = address;
   }
+
   let invoiceReference = field("n(?:[úu]mero|[°ºo.]*)\\s*(?:de\\s*)?factura|factura(?:\\s+(?:cr[eé]dito|contado))?\\s*(?:n[°ºo.]*)?", /\b(?=[a-z0-9-]*\d)[a-z0-9][a-z0-9-]{0,99}\b/i).slice(0, 100);
   if (!invoiceReference) {
     // OCR can put the document title, its type and the number on three lines.
